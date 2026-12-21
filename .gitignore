@@ -1,0 +1,22 @@
+# Only source, clean release assets and the allowlisted shared preset belong in Git.
+node_modules/
+**/.obsidian/
+**/data.json
+**/workspace*.json
+**/history/
+**/backups/
+**/targets.json
+*.tmp
+*.bak
+*.log
+*.zip
+.env*
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+/verification/
+/verification-*
+/vault-cleanup-receipt.json
+/plugins/niflheim-companion/main.js
+/themes/Niflheim/theme.css

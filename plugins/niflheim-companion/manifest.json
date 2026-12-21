@@ -1,0 +1,9 @@
+{
+  "id": "niflheim-companion",
+  "name": "Niflheim Companion",
+  "version": "1.2.0",
+  "minAppVersion": "1.14.4",
+  "description": "个人主题的统一顶栏与侧栏、文件列表和目录渐隐、即时可调布局。无网络访问，不修改笔记。",
+  "author": "kamacheng",
+  "isDesktopOnly": true
+}

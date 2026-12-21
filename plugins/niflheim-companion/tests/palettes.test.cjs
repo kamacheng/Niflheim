@@ -1,0 +1,253 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const model = require('../src/settings-model.js');
+const {fixture} = require('./helpers/tracking-fixture.cjs');
+const plain = x => JSON.parse(JSON.stringify(x));
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require(path.join(process.env.NIFLHEIM_TEST_DEPS||path.resolve(__dirname, '../../../node_modules'),'jsdom'));
+function uiFixture(){
+  const {p}=fixture(),dom=new JSDOM('<body class="theme-light"><div id="settings"></div></body>'),document=dom.window.document,notices=[];
+  class Setting{
+    constructor(parent){this.settingEl=parent.appendChild(document.createElement('div'));this.controlEl=this.settingEl.appendChild(document.createElement('div'));this.descEl=this.settingEl.appendChild(document.createElement('div'));}
+    setName(name){this.settingEl.dataset.name=name;return this;}setDesc(text){this.descEl.textContent=text;return this;}setHeading(){return this;}
+    addToggle(fn){const t={toggleEl:this.controlEl.appendChild(document.createElement('input')),setValue(v){this.toggleEl.checked=v;this.changed?.(v);return this;},setDisabled(v){this.toggleEl.disabled=v;return this;},onChange(fn){this.changed=fn;return this;}};fn(t);return this;}
+  }
+  class PluginSettingTab{constructor(app){this.app=app;this.containerEl=document.querySelector('#settings');}}
+  const context={module:{exports:{}},document};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/settings-ui.js'),'utf8'),context);
+  const Tab=context.module.exports({PluginSettingTab,Setting,Notice:class{constructor(s){notices.push(s);}}},model),tab=new Tab(p.app,p);
+  const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+  const change=(el,value)=>{el.value=value;el.dispatchEvent(new dom.window.Event('change'));};
+  const tick=()=>new Promise(setImmediate);
+  return {p,tab,dom,document,q,all,change,tick,notices};
+}
+
+test('built-in palettes live only at the top of the colors page',()=>{
+  const {p,tab,dom,q}=uiFixture();tab.display();
+  assert.equal(tab.activePage,'typography');
+  const section=q('.tp-palette-section'),colors=tab.panels.get('colors');
+  assert.equal(section.parentElement,colors);
+  assert.equal(colors.firstElementChild,section);
+  assert.ok(q('.tp-settings-nav').compareDocumentPosition(colors)&dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  for(const page of ['typography','headings','colors','navigation','presets']){
+    tab.showPage(page);
+    assert.equal(section.closest('[hidden]')===null,page==='colors');
+  }
+  assert.equal(p.saves,0);
+  dom.window.close();
+});
+
+test('existing theme lifecycle gates palette CSS and removes it on reset, theme change and unload',async()=>{
+  const dom=new JSDOM('<body class="theme-dark tp-toolbar-enabled"></body>'),document=dom.window.document;
+  const context={module:{exports:{}},ThemeSettingsModel:model,ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}}),document,window:dom.window,cancelAnimationFrame(){}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),context);
+  const p=new context.module.exports();
+  Object.assign(p,{settings:{...model.DEFAULTS},presets:[],toolbarPrefs:{},stopped:false,activeEvents:[],fileReveals:new Map(),panelTools:new Map(),outlines:new Map(),pickers:new Map(),app:{customCss:{theme:'Other'},workspace:{trigger(){},offref(){}}},saveData:async()=>{}});
+  await p.applyColorPalette('rose-ash');assert.equal(document.querySelector('#tp-theme-settings-overrides'),null);
+  p.app.customCss.theme='Niflheim';p.applySettings();
+  const style=document.querySelector('#tp-theme-settings-overrides');assert.ok(style);
+  assert.equal(document.body.matches(style.sheet.cssRules[0].selectorText),false);
+  document.body.classList.replace('theme-dark','theme-light');assert.equal(document.body.matches(style.sheet.cssRules[0].selectorText),true);
+  const bodyStyle=document.body.style.cssText;
+  await p.applyColorPalette('rain-jade');assert.equal(document.body.style.cssText,bodyStyle);
+  await p.resetColorPalette();assert.equal(document.querySelector('#tp-theme-settings-overrides'),null);
+  await p.applyColorPalette('mist-pine');p.app.customCss.theme='Other';p.sync();assert.equal(document.querySelector('#tp-theme-settings-overrides'),null);
+  p.app.customCss.theme='Niflheim';p.applySettings();assert.ok(document.querySelector('#tp-theme-settings-overrides'));
+  p.onunload();assert.equal(document.querySelector('#tp-theme-settings-overrides'),null);
+  dom.window.close();
+});
+
+test('existing save queue rejects a queued palette after stopping without additional disk writes',async()=>{
+  const {p}=fixture();let release;const writes=[];
+  p.saveData=async d=>{await new Promise(r=>release=r);writes.push(plain(d));};
+  const first=p.applyColorPalette('mist-pine');await new Promise(setImmediate);
+  const queued=p.applyColorPalette('moon-blue');const rejected=assert.rejects(queued,/重新/);
+  p.stopped=true;release();await first;await rejected;
+  assert.equal(writes.length,1);assert.equal(model.colorPaletteId(writes[0]),'mist-pine');
+});
+
+test('new color card CSS is compact, scoped, and visibly selected',()=>{
+  const css=fs.readFileSync(path.join(__dirname,'../styles.css'),'utf8');
+  assert.match(css,/\.tp-settings-center \.tp-palette-grid\s*\{[^}]*display:\s*grid/s);
+  assert.match(css,/\.tp-palette-card\[aria-pressed="true"\]/);
+  assert.match(css,/\.tp-palette-swatch\s*\{/);
+});
+
+test('stopped and hidden color reset controls cannot change settings',async()=>{
+  const {p,tab,dom,q,tick}=uiFixture();tab.display();tab.showPage('colors');
+  await p.applyColorPalette('rose-ash');tab.refreshAll();
+  const before=plain(p.settings);p.stopped=true;
+  q('[data-setting-key="lightHeading1"] button').click();
+  q('[data-settings-group="colors"] button').click();await tick();
+  assert.deepEqual(plain(p.settings),before);
+  p.stopped=false;tab.hide();q('[data-palette-id="moon-blue"]').click();await tick();assert.deepEqual(plain(p.settings),before);
+  dom.window.close();
+});
+
+test('settings top color cards apply, synchronize fields and selection, and restore original without opening writes',async()=>{
+  const {p,tab,dom,q,all,change,tick}=uiFixture();
+  tab.display();tab.showPage('colors');
+  assert.equal(all('button[data-palette-id]').length,8);
+  assert.equal(p.saves,0);
+  assert.ok(q('.tp-settings-nav').compareDocumentPosition(q('.tp-palette-grid')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(all('[data-palette-id][aria-pressed="true"]').length,0);
+  assert.match(q('.tp-palette-status').textContent,/原配色/);
+  assert.equal(all('.tp-palette-swatch').length,24);
+  const card=q('[data-palette-id="rose-ash"]');card.click();
+  assert.equal(model.colorPaletteId(p.settings),'rose-ash');
+  assert.equal(card.getAttribute('aria-pressed'),'true');
+  assert.match(card.textContent,/✓/);
+  for(const field of model.fields.filter(f=>f.mode==='light'))assert.equal(q(`[data-setting-key="${field.key}"] .tp-settings-hex`).value,p.settings[field.key]);
+  await tick();assert.equal(p.saves,1);
+  change(q('[data-setting-key="lightHeading2"] .tp-settings-hex'),'#123456');await tick();
+  assert.match(q('.tp-palette-status').textContent,/自定义/);assert.equal(card.getAttribute('aria-pressed'),'false');
+  card.click();await tick();
+  q('[data-setting-key="lightText"] button').click();await tick();
+  assert.match(q('.tp-palette-status').textContent,/自定义/);
+  card.click();await tick();
+  q('[data-settings-group="headings"] button').click();await tick();
+  assert.match(q('.tp-palette-status').textContent,/自定义/);
+  await p.savePreset('custom');
+  p.presets.push({id:'builtin',name:'内置存档',settings:model.applyColorPalette({},'moon-blue')});tab.refreshAll();
+  change(q('.tp-settings-preset-select'),'builtin');
+  all('button').find(b=>b.textContent==='应用方案').click();await tick();
+  assert.equal(q('[data-palette-id="moon-blue"]').getAttribute('aria-pressed'),'true');
+  p.settings.darkAccent='#ffffff';p.settings.lineHeight=2;
+  q('[data-palette-reset]').click();await tick();
+  assert.equal(model.colorPaletteId(p.settings),'default');
+  assert.equal(p.settings.darkAccent,'#ffffff');assert.equal(p.settings.lineHeight,2);
+  assert.match(q('.tp-palette-status').textContent,/原配色/);
+  assert.equal(q('[data-setting-key="lightHeading1"] .tp-settings-hex').value,'');
+  const count=p.saves;tab.display();tab.showPage('colors');tab.refreshAll();assert.equal(p.saves,count);
+  dom.window.close();
+});
+
+test('card persistence exposes retry and latest rapid click wins; stale controls cannot mutate',async()=>{
+  const {p,tab,dom,q,tick,notices,change}=uiFixture();tab.display();tab.showPage('colors');
+  assert.equal(q('[data-palette-id="mist-pine"]')?.tagName,'BUTTON');
+  const a=q('[data-palette-id="mist-pine"]'),b=q('[data-palette-id="moon-blue"]');
+  let release;const writes=[];
+  p.saveData=async d=>{if(!writes.length)await new Promise(r=>release=r);writes.push(plain(d));};
+  a.click();await tick();b.click();a.click();
+  assert.equal(model.colorPaletteId(p.settings),'mist-pine');
+  release();await tick();await tick();
+  assert.deepEqual(writes.map(d=>model.colorPaletteId(d)),['mist-pine','moon-blue','mist-pine']);
+  assert.equal(a.getAttribute('aria-pressed'),'true');
+  p.saveData=async()=>{throw new Error('disk full');};b.click();await tick();
+  assert.match(q('.tp-palette-status').textContent,/保存失败/);assert.ok(notices.some(x=>x.includes('disk full')));
+  p.saveData=async d=>writes.push(plain(d));b.click();await tick();
+  assert.doesNotMatch(q('.tp-palette-status').textContent,/失败/);assert.equal(model.colorPaletteId(writes.at(-1)),'moon-blue');
+  tab.display();tab.showPage('colors');const unchanged=plain(p.settings);a.click();await tick();assert.deepEqual(plain(p.settings),unchanged);
+  p.stopped=true;q('[data-palette-id="old-paper"]').click();q('[data-palette-reset]').click();
+  change(q('[data-setting-key="lightText"] .tp-settings-hex'),'#112233');await tick();
+  assert.deepEqual(plain(p.settings),unchanged);
+  dom.window.close();
+});
+
+test('a later manual save clears palette failure without overwriting custom colors',async()=>{
+  const {p,tab,dom,q,change,tick}=uiFixture();tab.display();tab.showPage('colors');
+  p.saveData=async()=>{throw Error('disk full');};
+  q('[data-palette-id="moon-blue"]').click();await tick();
+  assert.match(q('.tp-palette-status').textContent,/保存失败/);
+  const writes=[];p.saveData=async d=>writes.push(plain(d));
+  change(q('[data-setting-key="lightText"] .tp-settings-hex'),'#123456');await tick();
+  assert.equal(writes.at(-1).lightText,'#123456');
+  assert.match(q('.tp-palette-status').textContent,/自定义/);
+  assert.doesNotMatch(q('.tp-palette-status').textContent,/保存失败/);
+  dom.window.close();
+});
+
+test('an older manual save cannot clear a newer palette save failure',async()=>{
+  const {p,tab,dom,q,change,tick}=uiFixture();tab.display();tab.showPage('colors');
+  let release,calls=0;p.saveData=async()=>{if(++calls===1)await new Promise(r=>release=r);else throw Error('new failure');};
+  change(q('[data-setting-key="lightText"] .tp-settings-hex'),'#123456');await tick();
+  q('[data-palette-id="moon-blue"]').click();release();await tick();await tick();
+  assert.match(q('.tp-palette-status').textContent,/保存失败/);
+  dom.window.close();
+});
+
+test('runtime palette actions preserve unrelated data, serialize rapid changes, retry failures and reject stale calls',async()=>{
+  const {p}=fixture();
+  assert.equal(typeof p.applyColorPalette,'function');
+  p.settings.darkText='#abcdef';p.settings.contentWidth=1080;
+  p.toolbarPrefs={pinned:['app:open-settings'],nativeSides:[]};
+  p.presets=model.normalizePresets([{id:'legacy',name:'旧方案',settings:{lineHeight:2}}]);
+  const before=plain(p.settings),presets=plain(p.presets),toolbar=plain(p.toolbarPrefs),writes=[];
+  let release;
+  p.saveData=async data=>{if(!writes.length)await new Promise(r=>release=r);writes.push(plain(data));};
+  const a=p.applyColorPalette('mist-pine');
+  await new Promise(setImmediate);
+  const b=p.applyColorPalette('rose-ash'),c=p.applyColorPalette('rain-jade');
+  assert.equal(model.colorPaletteId(p.settings),'rain-jade');
+  release();await Promise.all([a,b,c]);
+  assert.deepEqual(writes.map(d=>model.colorPaletteId(d)),['mist-pine','rose-ash','rain-jade']);
+  assert.deepEqual(writes.at(-1).savedPresets,presets);
+  assert.deepEqual(writes.at(-1).toolbarPrefs,toolbar);
+  assert.equal(p.settings.darkText,before.darkText);assert.equal(p.settings.contentWidth,1080);
+  await p.savePreset('配色方案');
+  await p.resetColorPalette();assert.deepEqual(plain(p.settings),before);
+  await p.applyPreset(p.presets.find(x=>x.name==='配色方案').id);
+  assert.equal(model.colorPaletteId(p.settings),'rain-jade');
+  p.saveData=async()=>{throw new Error('disk full');};
+  await assert.rejects(p.applyColorPalette('moon-blue'),/disk full/);
+  assert.equal(model.colorPaletteId(p.settings),'moon-blue');
+  p.saveData=async data=>writes.push(plain(data));
+  await p.applyColorPalette('moon-blue');assert.equal(model.colorPaletteId(writes.at(-1)),'moon-blue');
+  const stable=plain(p.settings),count=writes.length;
+  await assert.rejects(p.applyColorPalette('invalid'),/配色/);assert.deepEqual(plain(p.settings),stable);
+  p.stopped=true;
+  await assert.rejects(p.applyColorPalette('old-paper'),/重新/);
+  await assert.rejects(p.resetColorPalette(),/重新/);
+  assert.deepEqual(plain(p.settings),stable);assert.equal(writes.length,count);
+});
+
+test('light palette CSS covers surfaces, quote, table, nav and headings without geometry or dark leakage',()=>{
+  assert.equal(model.buildThemeCss(model.DEFAULTS),'');
+  const css=model.buildThemeCss(model.applyColorPalette({},'rose-ash'));
+  for(const [value,tokens] of [
+    ['#faf3f3',['background-primary','background-primary-alt','background-secondary','background-secondary-alt','titlebar-background','titlebar-background-focused','ribbon-background','table-background']],
+    ['#47383d',['text-normal','tp-quote-text','blockquote-color','table-text-color','table-header-color']],
+    ['#7b616a',['text-muted','text-faint','tp-nav-text']],
+    ['#915167',['text-accent','link-color','link-external-color','link-external-color-hover','external-link','internal-link','tp-nav-current','tp-nav-hover','tp-quote-border','blockquote-border-color','nav-item-color-active','nav-item-color-hover','nav-item-color-selected']],
+    ['#f2e4e8',['tp-quote-bg','blockquote-background-color','table-header-background','table-header-background-hover','table-row-background-hover','nav-item-background-active','nav-item-background-hover']],
+    ['#e7d6dd',['tp-nav-rail','background-modifier-border','background-modifier-border-hover','background-modifier-border-focus','table-border-color']]
+  ])for(const token of tokens)assert.ok(css.includes('--'+token+': '+value),token);
+  for(let i=1;i<=6;i++)assert.ok(css.includes('--tp-h'+i+': '));
+  assert.match(css,/^body\.tp-toolbar-enabled\.theme-light \{/);
+  assert.doesNotMatch(css,/theme-dark|padding|margin|width|height|font-size|text-error|text-warning|color-red/);
+  const partial=model.buildThemeCss({lightText:'#123456'});
+  assert.doesNotMatch(partial,/background|border/);
+  const dark=model.buildThemeCss({darkText:'#123456'});
+  assert.doesNotMatch(dark,/theme-light|tp-quote|table-/);
+});
+
+test('eight built-in light palettes apply exact colors and reset only light colors', () => {
+  assert.equal(model.BUILTIN_PALETTES?.length, 8);
+  const expected = [
+    ['mist-pine','雾松','#faf9f5','#303d35','#617065','#426b50','#edf1e8','#dce2d8',['#96536a','#806339','#426b50','#376f72','#4f648d','#745d85']],
+    ['moon-blue','月白','#f4f7fb','#2c3848','#5b6c82','#3d6491','#e7edf5','#d8e0eb',['#3b557c','#4f6686','#386d7c','#52658e','#676287','#5b6c82']],
+    ['moss-field','苔原','#f3f6ef','#303e32','#5c6e5b','#53713d','#e5ecdc','#d8e0d0',['#516638','#6d663c','#42704e','#3e7069','#586c52','#726048']],
+    ['old-paper','旧纸','#f7f0e4','#443a30','#786450','#875b37','#eee2d0','#ded0bc',['#85553c','#816332','#6b6a40','#4d6d63','#66637c','#865c62']],
+    ['rose-ash','玫瑰灰','#faf3f3','#47383d','#7b616a','#915167','#f2e4e8','#e7d6dd',['#915167','#865b58','#766344','#586f64','#656780','#7a5c7d']],
+    ['iris-mist','鸢尾','#f6f3fa','#3d374b','#706481','#72558f','#ebe4f2','#ded6e7',['#72558f','#875c79','#626393','#446f78','#626e53','#7e654c']],
+    ['rain-jade','雨后青','#f0f7f6','#2d4140','#587473','#2b7270','#dfeeeb','#cfe2df',['#2b7270','#3a6c84','#4c7060','#5b687f','#776078','#7c644a']],
+    ['graphite-white','石墨白','#f6f6f4','#303233','#676c6d','#4f5c65','#e9ebe9','#daddda',['#39454b','#4f5c65','#4d625b','#5c6267','#66616c','#6c6258']]
+  ];
+  const original = model.normalizeSettings({darkBackground:'#123456',darkHeading1:'#654321',contentWidth:1100,headingSize2:2.1,headingRail:false});
+  assert.equal(model.colorPaletteId(original), 'default');
+  for(const [id,name,bg,text,muted,accent,soft,line,headings] of expected){
+    assert.equal(model.BUILTIN_PALETTES.find(p=>p.id===id).name,name);
+    const next=model.applyColorPalette(original,id);
+    assert.deepEqual(['Background','Text','Muted','Accent','Surface','Border'].map(k=>next['light'+k]),[bg,text,muted,accent,soft,line]);
+    assert.deepEqual(headings.map((_,i)=>next['lightHeading'+(i+1)]),headings);
+    for(const field of model.fields.filter(f=>!(f.type==='color'&&f.mode==='light')))assert.equal(next[field.key],original[field.key]);
+    assert.equal(model.colorPaletteId(next),id);
+    assert.equal(model.colorPaletteId({...next,lightHeading6:'#000000'}),'custom');
+    assert.equal(model.colorPaletteId({...next,lightBorder:null}),'custom');
+    assert.deepEqual(model.resetColorPalette(next),original);
+    assert.deepEqual(model.normalizePresets([{id:'old',name:'old',settings:next}])[0].settings,next);
+  }
+  assert.throws(()=>model.applyColorPalette(original,'not-a-palette'));
+  assert.equal(model.normalizeSettings({}).lightSurface,null);
+  assert.equal(model.normalizeSettings({}).lightBorder,null);
+  assert.equal(JSON.stringify(model.BUILTIN_PALETTES).includes('D:'),false);
+});
