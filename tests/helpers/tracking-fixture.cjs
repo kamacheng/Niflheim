@@ -40,7 +40,7 @@ function fixture(){
   class PluginSettingTab{constructor(app,plugin){this.app=app;this.plugin=plugin;this.containerEl=settingsDocument.createElement('div');}}
   const obsidian={Plugin:class{},PluginSettingTab,Setting,Notice:class{constructor(message){notices.push(message);}}};
   const context={module:{exports:{}},ThemeSettingsModel:model,ToolbarModel:require('../../src/toolbar-model.js'),createPersonalSettings,document,require:()=>obsidian,cancelAnimationFrame(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../src/plugin.js'),'utf8'),context);
+  require('./load-plugin.cjs')(context);
   const p=new context.module.exports();p.settings={...model.DEFAULTS};p.presets=[];p.toolbarPrefs={pinned:[],nativeSides:[]};p.stopped=false;p.effectiveValue=field=>p.settings[field.key]??field.suggested??null;p.applySettings=()=>{};p.saveData=async()=>{p.saves++;};p.saves=0;
   const leaves=[];const workspace={activeLeaf:null,getLeavesOfType:type=>leaves.filter(l=>l.view.getViewType()===type),on(type,fn){const ref={type,fn};events.add(ref);return ref;},offref(ref){events.delete(ref);},trigger(type){for(const e of [...events])if(e.type===type)e.fn();}};
   p.app={workspace,customCss:{theme:'Niflheim'}};

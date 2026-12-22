@@ -1,101 +1,20 @@
-/* Runtime: native navigation remains intact; settings UI/model are bundled above. */
+/* Runtime orchestrator: workspace helpers, sidebar controller, focus, recents and settings are bundled above. */
 const { Plugin, PluginSettingTab, Setting, Menu, Modal, Notice, Scope, ItemView, FileView, setIcon } = require('obsidian');
 const { DEFAULTS, normalizeSettings, normalizePresets } = ThemeSettingsModel;
+const { fadeState, headerWidths, editEmbeddedImage, centerAutoReveal, followVisibleFile, attachTabDragging } = WorkspaceHelpers;
 const PersonalSettings = createPersonalSettings({ PluginSettingTab, Setting, Notice }, ThemeSettingsModel);
 const CSS_SETTINGS = {
   sidebarFont: ['--tp-sidebar-font', 'px'], sidebarPadding: ['--tp-sidebar-padding', 'px'], navigationPadding: ['--tp-navigation-padding', 'px'],
   fileHeight: ['--tp-file-height', '%'], fileFade: ['--tp-file-fade-size', 'px'], fileFont: ['--tp-file-font', 'px'],
   outlineHeight: ['--tp-outline-height', '%'], fadeSize: ['--tp-outline-fade-size', 'px'], outlineFont: ['--tp-outline-font', 'px'], tabWidth: ['--tp-tab-width', 'px']
 };
-function fadeState(top, total, visible) {
-  const max = Math.max(0, total - visible);
-  return { top: max > 1 && top > 1, bottom: max > 1 && top < max - 1 };
-}
-
-function headerWidths(left, right, viewport) {
-  return {left: Math.max(160, Math.min(left, viewport * .28)), right: Math.max(230, Math.min(right, viewport * .28))};
-}
-
-function editEmbeddedImage(event) {
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-  const image = event.target;
-  if (!image?.matches?.('.markdown-source-view.is-live-preview .cm-content .image-embed > .image-wrapper > img')) return;
-  if (image.closest('a, .markdown-embed, .canvas-node, .hover-popover, .is-resizing')) return;
-  const edit = image.closest('.image-embed').querySelector(':scope > .embed-actions > .edit-block-button');
-  if (!edit) return;
-  // Let Obsidian locate and select the exact link, even when the same file appears twice.
-  event.preventDefault();
-  event.stopPropagation();
-  edit.click();
-}
-
-function centerAutoReveal(view, enabled) {
-  const original = view.revealActiveFile, own = Object.hasOwn(view, 'revealActiveFile');
-  function reveal(...args) {
-    const result = original.apply(this, args);
-    const item = this.activeDom, scroll = this.tree?.infinityScroll;
-    if (enabled() && this.autoRevealFile && this.containerEl.isShown() && item && scroll?.scrollEl.clientHeight > 0) {
-      // Native virtual-tree coordinates remain authoritative, including clamping.
-      scroll.scrollIntoView(item, Math.max(0, (scroll.scrollEl.clientHeight - item.info.height) / 2));
-    }
-    return result;
-  }
-  view.revealActiveFile = reveal;
-  return () => { if (view.revealActiveFile === reveal) { if (own) view.revealActiveFile = original; else delete view.revealActiveFile; } };
-}
-
-function followVisibleFile(workspace, FileView, enabled) {
-  const original = workspace.getActiveFileView;
-  const descriptor = Object.getOwnPropertyDescriptor(workspace, 'getActiveFileView');
-  if (typeof original !== 'function' || typeof FileView !== 'function' ||
-      typeof workspace.getMostRecentLeaf !== 'function' || typeof workspace.iterateLeaves !== 'function' || typeof workspace.requestActiveLeafEvents !== 'function' ||
-      descriptor && !descriptor.configurable) return () => {};
-  let live = true, previousView = original.call(workspace), previousFile = previousView?.file;
-  function currentView(...args) {
-    const view = original.apply(this, args);
-    if (!live || !enabled() || this !== workspace) return view;
-    const active = workspace.activeLeaf, root = active?.getRoot?.();
-    // Native fallback ranks all navigation leaves by focus time, including
-    // hidden tabs. A sidebar may reveal another tab without focusing its body.
-    if (active?.view?.navigation || root !== workspace.leftSplit && root !== workspace.rightSplit ||
-        !(view instanceof FileView) || view.leaf?.isVisible?.() !== false) return view;
-    let visibleCount = 0;
-    workspace.iterateLeaves(workspace.rootSplit, leaf => { if (leaf.isVisible?.()) visibleCount++; });
-    if (visibleCount !== 1) return view; // Split/stacked layouts retain native semantics.
-    const displayed = workspace.getMostRecentLeaf(workspace.rootSplit);
-    if (!displayed?.isVisible?.() || displayed.containerEl?.ownerDocument !== active.containerEl?.ownerDocument) return view;
-    if (typeof workspace.isAttached === 'function' && (!workspace.isAttached(view.leaf) || !workspace.isAttached(displayed))) return view;
-    return displayed.view instanceof FileView ? displayed.view : null;
-  }
-  Object.defineProperty(workspace, 'getActiveFileView', {value: currentView, configurable: true, writable: true, enumerable: descriptor?.enumerable ?? true});
-  const sync = () => {
-    if (!live || !enabled()) return;
-    const view = workspace.getActiveFileView(), file = view?.file;
-    if (view === previousView && file === previousFile) return;
-    previousView = view; previousFile = file;
-    const active = workspace.activeLeaf, root = active?.getRoot?.();
-    if (!active?.view?.navigation && (root === workspace.leftSplit || root === workspace.rightSplit)) workspace.requestActiveLeafEvents();
-  };
-  const refs = ['layout-change', 'resize'].map(event => workspace.on(event, sync));
-  sync();
-  return () => {
-    if (!live) return;
-    live = false;
-    for (const ref of refs) workspace.offref(ref);
-    if (workspace.getActiveFileView === currentView) {
-      if (descriptor) Object.defineProperty(workspace, 'getActiveFileView', descriptor);
-      else delete workspace.getActiveFileView;
-    }
-    workspace.requestActiveLeafEvents();
-  };
-}
 
 module.exports = class PersonalUI extends Plugin {
   async onload() {
     this.tabHeader = null;
     this.outlines = new Map();
     this.fileReveals = new Map();
-    this.pickers = new Map();
+    this.sidebarHosts = new Set();
     this.panelTools = new Map();
     this.activeEvents = [];
     this.menu = null;
@@ -121,6 +40,7 @@ module.exports = class PersonalUI extends Plugin {
     if (this.stopped) return;
     this.recentDocuments = RecentDocuments.create(this, {ItemView, Notice}, history);
     this.addCommand({id: 'open-recent-documents', name: '打开最近文档', callback: () => this.runUiAction(() => this.recentDocuments.ensureView(true))});
+    this.addCommand({id: 'clear-recent-documents', name: '清空最近文档', callback: () => this.runUiAction(() => { this.recentDocuments.clear(); new Notice('已清空当前库的最近文档记录。'); })});
     this.addSettingTab(new PersonalSettings(this.app, this));
     this.addCommand({ id: 'open-theme-settings', name: '打开外观与布局设置', callback: () => this.openSettings() });
     this.addCommand({ id: 'open-functions', name: '打开功能面板', callback: () => this.openLauncher() });
@@ -128,6 +48,7 @@ module.exports = class PersonalUI extends Plugin {
     this.addCommand({ id: 'toggle-focus-mode', name: '切换正文专注（F6 操作／Escape 退出）', callback: () => this.focusMode.toggle() });
     this.addCommand({ id: 'toggle-paragraph-focus', name: '切换专注中的段落聚焦', callback: () => this.focusMode.toggleParagraph() });
     this.addCommand({ id: 'toggle-focus-outline', name: '切换专注中的右侧大纲', callback: () => this.focusMode.toggleOutline() });
+    this.addCommand({ id: 'toggle-focus-typewriter', name: '切换专注中的打字机居中', callback: () => this.focusMode.toggleTypewriter() });
     this.registerEvent(this.app.workspace.on('css-change', () => this.schedule()));
     this.app.workspace.onLayoutReady(() => {
       if (this.stopped) return;
@@ -161,7 +82,7 @@ module.exports = class PersonalUI extends Plugin {
     const data = {...normalizeSettings(settings), settingsVersion: 2, savedPresets: normalizePresets(presets)};
     if (this.profileBase) data.profileBase = this.profileBase;
     const toolbar = ToolbarModel.normalizePrefs(prefs);
-    if (toolbar.pinned.length || toolbar.nativeSides.length) data.toolbarPrefs = toolbar;
+    if (toolbar.pinned.length) data.toolbarPrefs = toolbar;
     return data;
   }
 
@@ -210,6 +131,18 @@ module.exports = class PersonalUI extends Plugin {
   async resetColorPalette() {
     if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
     this.settings = ThemeSettingsModel.resetColorPalette(this.settings);
+    return this.saveSettings();
+  }
+
+  async applyDarkPalette(id) {
+    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    this.settings = ThemeSettingsModel.applyDarkPalette(this.settings, id);
+    return this.saveSettings();
+  }
+
+  async resetDarkPalette() {
+    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    this.settings = ThemeSettingsModel.resetDarkPalette(this.settings);
     return this.saveSettings();
   }
 
@@ -302,19 +235,20 @@ module.exports = class PersonalUI extends Plugin {
       if (parts?.length >= 3) return '#' + parts.slice(0,3).map(n => Math.round(Number(n)).toString(16).padStart(2,'0')).join('');
     }
     if (field.key === 'contentWidth') {
-      const probe = document.createElement('div');
+      const host = visible('.markdown-reading-view, .markdown-source-view.mod-cm6') || document.querySelector('.workspace-split.mod-root') || document.body;
+      const probe = host.ownerDocument.createElement('div');
       probe.className = 'nf-width-probe';
-      (document.querySelector('.workspace-split.mod-root') || document.body).append(probe);
-      const width = parseFloat(getComputedStyle(probe).width);probe.remove();
-      if (Number.isFinite(width)) return width;
+      host.append(probe);
+      const width = parseFloat(host.ownerDocument.defaultView.getComputedStyle(probe).width); probe.remove();
+      if (Number.isFinite(width) && width > 0) return Math.round(width);
     }
     if (field.key === 'lineHeight') {
       const element = visible('.cm-content,.markdown-preview-view');
-      if (element) {const s=getComputedStyle(element),ratio=parseFloat(s.lineHeight)/parseFloat(s.fontSize);if(Number.isFinite(ratio))return Number(ratio.toFixed(3));}
+      if (element) {const s=getComputedStyle(element),ratio=parseFloat(s.lineHeight)/parseFloat(s.fontSize);if(Number.isFinite(ratio)&&ratio>0)return Number(ratio.toFixed(3));}
     }
     if (field.key === 'paragraphSpacing') {
       const paragraph = visible('.markdown-reading-view p');
-      if (paragraph) return parseFloat(getComputedStyle(paragraph).marginBottom);
+      if (paragraph) {const spacing=parseFloat(getComputedStyle(paragraph).marginBottom);if(Number.isFinite(spacing)&&spacing>=0)return spacing;}
     }
     if (field.key === 'pagePaddingX' || field.key === 'pagePaddingY') {
       const margins = getComputedStyle(root || document.body).getPropertyValue('--file-margins').trim().split(/\s+/);
@@ -404,18 +338,49 @@ module.exports = class PersonalUI extends Plugin {
     if (!this.app.commands.executeCommandById(id)) new Notice('该功能当前不可用，请检查插件启用状态或当前文档。');
   }
 
+  commandShortcut(command) {
+    const id = command?.id;
+    if (!id) return '';
+    const manager = this.app?.hotkeyManager;
+    const list = manager?.getHotkeys?.(id) || manager?.customKeys?.[id] || manager?.getDefaultHotkeys?.(id) || command.hotkeys;
+    if (!Array.isArray(list) || !list.length) return '';
+    const mac = typeof document !== 'undefined' && document.body?.classList?.contains('mod-macos');
+    return ToolbarModel.formatHotkey(list[0], mac);
+  }
+
+  commandIcon(command) {
+    if (typeof command?.icon === 'string' && command.icon) return command.icon;
+    const id = command?.id || '';
+    if (id.includes('git') && id.includes('diff')) return 'file-diff';
+    if (id.includes('git')) return 'git-branch';
+    if (id.includes('search')) return 'search';
+    if (id.includes('outline')) return 'list-tree';
+    if (id.includes('graph')) return 'git-fork';
+    if (id.includes('focus')) return 'focus';
+    if (id.includes('recent')) return 'history';
+    if (id.includes('switcher')) return 'files';
+    if (id.includes('canvas')) return 'layout-dashboard';
+    if (id.includes('properties')) return 'table-properties';
+    if (id.includes('tag')) return 'tag';
+    if (id.includes('backlink') || id.includes('outgoing-link')) return 'link';
+    if (id.includes('setting')) return 'settings';
+    return 'terminal';
+  }
+
   getLauncherItems() {
     const commands = Object.values(this.app.commands.commands);
     const aliases = {'properties:open':'全部属性', 'obsidian-git:open-git-view':'Git 源码管理', 'better-md-diff:open-diff':'查看当前文档的 Git 差异'};
-    const commandItems = commands.map(c => ({id:'command:'+c.id, label:aliases[c.id] || c.name, detail:aliases[c.id] ? c.name : '', icon:'terminal', run:() => this.launchCommand(c.id)}));
+    const commandItems = commands.map(c => ({id:'command:'+c.id, label:aliases[c.id] || c.name, detail:aliases[c.id] ? c.name : '', icon:this.commandIcon(c), shortcut:this.commandShortcut(c), run:() => this.launchCommand(c.id)}));
     const actions = [], added = new Set();
-    // Only verified native identities are aliases; titles do not prove equivalence.
-    const ribbonCommands = {'switcher:打开快速切换':'switcher:open', 'workspaces:管理工作区布局':'workspaces:open-modal', 'graph:查看关系图谱':'graph:open', 'canvas:新建白板':'canvas:new-file', 'command-palette:打开命令面板':'command-palette:open'};
+    // Map verified native ribbon entries by plugin prefix (language-agnostic) without swallowing third-party callbacks.
+    const nativeRibbonPrefixes = {switcher:'switcher:open', workspaces:'workspaces:open-modal', graph:'graph:open', canvas:'canvas:new-file', 'command-palette':'command-palette:open'};
     for (const item of this.app.workspace.leftRibbon?.items || []) {
       if (typeof item.callback !== 'function') continue;
-      const match = commands.find(c => c.id === ribbonCommands[item.id]);
+      const prefix = typeof item.id === 'string' ? item.id.split(':')[0] : '';
+      const mapped = nativeRibbonPrefixes[prefix];
+      const match = mapped && commands.find(c => c.id === mapped);
       if (match) { const found = commandItems.find(a => a.id === 'command:'+match.id); if (!added.has(found.id)) { actions.push(found); added.add(found.id); } continue; }
-      actions.push({id:'ribbon:'+item.id, label:item.title, detail:'原生工具带入口', icon:item.icon, run:() => {
+      actions.push({id:'ribbon:'+item.id, label:item.title, detail:'原生工具带入口', icon:item.icon || 'sparkles', shortcut:'', run:() => {
         const current = this.app.workspace.leftRibbon?.items.find(i => i.id === item.id);
         if (!current) throw new Error('该插件入口已移除。');
         return current.callback(new MouseEvent('click', {bubbles:true}));
@@ -423,7 +388,7 @@ module.exports = class PersonalUI extends Plugin {
     }
     const items = actions.concat(commandItems.filter(item => !added.has(item.id)));
     for (const id of this.toolbarPrefs?.pinned || []) {
-      if (!items.some(item => item.id === id)) items.push({id, label:'暂不可用的置顶功能', detail:id + ' · 可取消置顶', run:null});
+      if (!items.some(item => item.id === id)) items.push({id, label:'暂不可用的置顶功能', detail:id + ' · 可取消置顶', icon:'alert-circle', shortcut:'', run:null});
     }
     return items;
   }
@@ -436,101 +401,7 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   syncTabDragging() {
-    if (this.tabDragCleanup) return;
-    const workspace = this.app.workspace;
-    if (typeof workspace.getDropLocation !== 'function' || typeof workspace.getDropDirection !== 'function') return;
-    const originalLocation = workspace.getDropLocation, originalDirection = workspace.getDropDirection;
-    const descriptors = Object.fromEntries(['getDropLocation', 'getDropDirection'].map(key => [key, Object.getOwnPropertyDescriptor(workspace, key)]));
-    let live = true, drag = null, painted = null;
-    const paint = target => {
-      if (painted !== target) {
-        painted?.classList.remove('tp-tab-drop-target');
-        target?.classList.add('tp-tab-drop-target');
-        painted = target;
-      }
-      document.body.classList.toggle('tp-tab-drop-active', !!target);
-    };
-    const finishDrag = () => {
-      paint(null);
-      if (!drag) return;
-      const {group, wrapper, descriptor} = drag;
-      if (group.getTabInsertLocation === wrapper) {
-        if (descriptor) Object.defineProperty(group, 'getTabInsertLocation', descriptor);
-        else delete group.getTabInsertLocation;
-      }
-      drag = null;
-    };
-    const headerTarget = event => {
-      const header = this.tabHeader;
-      if (!live || this.stopped || this.focusMode?.active || !header?.isConnected || !header.classList.contains('tp-unified-tabs')) return null;
-      if (!document.body.classList.contains('tp-toolbar-enabled') || (event?.win && event.win !== header.ownerDocument.defaultView)) return null;
-      if (!Number.isFinite(event?.clientX) || !Number.isFinite(event?.clientY) || document.querySelectorAll('.workspace-split.mod-root .workspace-tabs').length !== 1) return null;
-      const rect = header.getBoundingClientRect();
-      if (!rect.width || !rect.height || event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) return null;
-      let group = null;
-      workspace.iterateAllLeaves(leaf => {
-        if (leaf.parent?.tabHeaderContainerEl === header && leaf.parent.containerEl === header.parentElement) group = leaf.parent;
-      });
-      return group;
-    };
-    const onStart = event => {
-      finishDrag();
-      const group = headerTarget(event), el = event.target?.closest?.('.workspace-tab-header');
-      const source = group?.children?.find(leaf => leaf.tabHeaderEl === el);
-      if (!source || typeof group.getTabInsertLocation !== 'function') return;
-      const original = group.getTabInsertLocation;
-      const session = {group, source, over: true, event, descriptor: Object.getOwnPropertyDescriptor(group, 'getTabInsertLocation')};
-      session.wrapper = function(x, ...args) {
-        const result = original.call(this, x, ...args);
-        if (drag !== session || this !== group || !session.over || headerTarget(session.event) !== group || source.parent !== group) return result;
-        const from = group.children.indexOf(source);
-        const to = group.children.findIndex(leaf => {
-          const rect = leaf.tabHeaderEl.getBoundingClientRect();
-          return x >= rect.left && x < rect.right;
-        });
-        if (from < 0 || to < 0 || from === to) { paint(null); return result; }
-        paint(group.children[to].tabHeaderEl);
-        return {...result, index: from < to ? to + 1 : to};
-      };
-      drag = session;
-      group.getTabInsertLocation = session.wrapper;
-    };
-    const onEnd = () => {
-      const session = drag;
-      if (!session) return;
-      // Browser microtasks may run between capture and native bubble listeners.
-      // Keep the index adapter until the entire drop dispatch has completed.
-      win.setTimeout(() => { if (drag === session) finishDrag(); }, 0);
-    };
-    const onLeave = event => { if (drag && !headerTarget(event)) { drag.over = false; paint(null); } };
-    const win = this.tabHeader.ownerDocument.defaultView;
-    for (const [name, fn] of [['dragstart', onStart], ['drop', onEnd], ['dragend', onEnd], ['dragleave', onLeave]]) win.addEventListener(name, fn, true);
-    // Keep native leaf movement; only the visible header's hit and insertion rules change.
-    const location = function(event, ...args) {
-      const target = this === workspace && headerTarget(event);
-      if (drag) {
-        drag.over = target === drag.group;
-        drag.event = event;
-        if (!drag.over) paint(null);
-      }
-      return target || originalLocation.call(this, event, ...args);
-    };
-    const direction = function(event, rect, excluded, target, ...args) {
-      if (this === workspace && target && headerTarget(event) === target) return 'center';
-      return originalDirection.call(this, event, rect, excluded, target, ...args);
-    };
-    workspace.getDropLocation = location;
-    workspace.getDropDirection = direction;
-    this.tabDragCleanup = () => {
-      live = false;
-      finishDrag();
-      for (const [name, fn] of [['dragstart', onStart], ['drop', onEnd], ['dragend', onEnd], ['dragleave', onLeave]]) win.removeEventListener(name, fn, true);
-      for (const [key, wrapper] of [['getDropLocation', location], ['getDropDirection', direction]]) {
-        if (workspace[key] !== wrapper) continue;
-        if (descriptors[key]) Object.defineProperty(workspace, key, descriptors[key]); else delete workspace[key];
-      }
-      this.tabDragCleanup = null;
-    };
+    attachTabDragging(this);
   }
 
   restoreTabs() {
@@ -567,6 +438,8 @@ module.exports = class PersonalUI extends Plugin {
     this.button(this.right, '正文专注（F6 显示操作／Escape 退出）', 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
     this.button(this.right, 'Obsidian 设置', 'settings', () => this.runUiAction(() => this.app.setting.open()), '设置');
     this.sideButtons.right = this.button(this.right, '收起／显示右侧栏', 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
+    this.topbarPins = null;
+    this.topbarPinKey = '';
     this.resize = new ResizeObserver(() => this.schedule());
     this.resize.observe(host);
     // The stylesheet and the sidebars may settle after the main window.
@@ -579,19 +452,64 @@ module.exports = class PersonalUI extends Plugin {
     }
   }
 
+  syncTopbarPins() {
+    if (!this.right) return 0;
+    const pinned = this.settings?.topbarPins ? ToolbarModel.normalizePrefs(this.toolbarPrefs).pinned.slice(0, 3) : [];
+    const items = pinned.length ? this.getLauncherItems() : [];
+    const resolved = pinned.map(id => items.find(i => i.id === id && typeof i.run === 'function')).filter(Boolean);
+    if (!resolved.length) {
+      this.topbarPins?.remove();
+      this.topbarPins = null;
+      this.topbarPinKey = '';
+      return 0;
+    }
+    if (!this.topbarPins || !this.topbarPins.isConnected) {
+      this.topbarPins = document.createElement('div');
+      this.topbarPins.className = 'tp-topbar-pins';
+      this.right.prepend(this.topbarPins);
+      this.topbarPinKey = '';
+    }
+    const key = resolved.map(i => `${i.id}:${i.label}:${i.icon || ''}`).join('|');
+    if (key !== this.topbarPinKey) {
+      this.topbarPins.textContent = '';
+      for (const item of resolved) {
+        const b = this.button(this.topbarPins, item.shortcut ? `${item.label}（${item.shortcut}）` : item.label, item.icon || 'terminal', () => this.runUiAction(() => item.run()));
+        b.classList.add('tp-topbar-pin-btn');
+      }
+      this.topbarPinKey = key;
+    }
+    return resolved.length * 34 + 12;
+  }
+
+  framelessInsets() {
+    if (!document.body.classList.contains('is-hidden-frameless')) return { left: 0, right: 0 };
+    const mac = document.body.classList.contains('mod-macos');
+    const measure = (sel, fallback) => {
+      const w = document.querySelector(sel)?.getBoundingClientRect?.().width || 0;
+      return w > 0 ? Math.ceil(w) + 6 : fallback;
+    };
+    return mac
+      ? { left: measure('.titlebar-button-container.mod-left', 78), right: 0 }
+      : { left: 0, right: measure('.titlebar-button-container.mod-right', 138) };
+  }
+
   sync() {
     if (this.stopped) return;
     if (!this.bar?.isConnected) { this.teardown(); this.makeBar(); }
     if (!this.bar) return;
     document.body.classList.add('tp-toolbar-enabled');
     this.applySettings();
-    this.syncPickers();
+    this.syncSidebarHeaders();
     this.syncPanelTools();
     this.syncNavigationFades();
     this.syncFileReveals();
     this.syncImageEditors();
+    const pins = this.syncTopbarPins();
+    const insets = this.framelessInsets();
+    this.bar.style.setProperty('--tp-window-left', insets.left + 'px');
+    this.bar.style.setProperty('--tp-window-right', insets.right + 'px');
     const width = side => document.querySelector('.workspace-split.mod-' + side + '-split')?.getBoundingClientRect().width || 0;
-    const {left, right} = headerWidths(this.app.workspace.leftSplit.collapsed ? 0 : width('left'), this.app.workspace.rightSplit.collapsed ? 0 : width('right'), innerWidth);
+    const {left, right} = headerWidths(this.app.workspace.leftSplit.collapsed ? 0 : width('left'), this.app.workspace.rightSplit.collapsed ? 0 : width('right'), innerWidth, { ...insets, pins });
     this.bar.style.setProperty('--tp-left-width', left + 'px');
     this.bar.style.setProperty('--tp-right-width', right + 'px');
 
@@ -617,9 +535,17 @@ module.exports = class PersonalUI extends Plugin {
         }
         this.syncTabDragging();
       }
-    } else if (!this.fallback) {
+    } else {
       // Split groups retain their own native tab bars and drag/close behaviour.
-      this.fallback = this.button(this.center, '快速切换文档', 'files', () => this.command('switcher:open'), '切换文档');
+      const activeTitle = this.app.workspace.getActiveFile?.()?.basename || '切换文档';
+      const label = groups.length > 1 ? `${activeTitle} · ${groups.length} 个分屏` : activeTitle;
+      if (!this.fallback) {
+        this.fallback = this.button(this.center, '快速切换文档', 'columns-2', () => this.command('switcher:open'), label);
+        this.fallback?.classList?.add('tp-split-switcher');
+      } else {
+        const textEl = this.fallback.querySelector?.('span:last-child');
+        if (textEl && textEl.textContent !== label) textEl.textContent = label;
+      }
     }
     for (const tabs of groups) this.revealSelectedTab(tabs);
   }
@@ -641,32 +567,7 @@ module.exports = class PersonalUI extends Plugin {
     else if (tab.right > box.right + .5) strip.scrollLeft += Math.ceil(tab.right - box.right);
   }
 
-  syncPickers() {
-    const hosts = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-tab-header-container'));
-    for (const [host, b] of this.pickers) if (!hosts.has(host)) {
-      if (this.menuHost === host) this.closeMenu();
-      b.remove(); host.classList.remove('tp-pane-header', 'tp-pane-native-tabs'); this.pickers.delete(host);
-    }
-    for (const host of hosts) {
-      if (!this.pickers.has(host)) {
-        const b = this.button(host, '切换面板', 'chevron-down', () => {
-          if (this.pickers.get(host) === b && this.canUseHost(host)) this.openViews(host, b);
-        });
-        b.classList.add('tp-pane-picker');
-        b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
-        host.classList.add('tp-pane-header');
-        this.pickers.set(host, b);
-      }
-      const active = host.querySelector('.workspace-tab-header.is-active');
-      const name = ToolbarModel.displayName(active?.dataset.type, active?.querySelector('.workspace-tab-header-inner-title')?.textContent || '面板');
-      const b = this.pickers.get(host);
-      let label = b.querySelector('.tp-pane-label');
-      if (!label) { label = document.createElement('span'); label.className = 'tp-pane-label'; b.prepend(label); }
-      label.textContent = name;
-      b.setAttribute('aria-label', name + '：切换面板'); b.title = name + '：切换面板';
-      host.classList.add('tp-pane-native-tabs');
-    }
-  }
+  syncSidebarHeaders() { SidebarController.syncSidebarHeaders(this); }
 
   hostSide(host) { return host.closest('.mod-left-split') ? 'left' : 'right'; }
 
@@ -734,170 +635,16 @@ module.exports = class PersonalUI extends Plugin {
     return tab && this.app.workspace.getLeavesOfType(tab.dataset.type).find(leaf => leaf.tabHeaderEl === tab)?.view;
   }
 
-  syncPanelTools() {
-    for (const [host, record] of this.panelTools) if (!this.pickers.has(host) || record.view !== this.activePanel(host)) {
-      if (this.menuHost === host) this.closeMenu();
-      record.dispose(); this.panelTools.delete(host);
-    }
-    for (const host of this.pickers.keys()) {
-      const view = this.activePanel(host); if (!view) continue;
-      let record = this.panelTools.get(host);
-      if (!record) {
-        const type = view.getViewType(), compact = type === 'file-explorer' || type === 'outline';
-        if (type === 'niflheim-recent-documents') continue;
-        record = {host, view, compact, open:false, cleanups:[], proxies:new Map()};
-        record.dispose = () => { record.disposed = true; for (const cleanup of record.cleanups) cleanup(); record.tools?.remove(); view.containerEl.classList.remove('tp-compact-navigation','tp-filter-open'); };
-        if (compact) view.containerEl.classList.add('tp-compact-navigation');
-        if (compact) {
-          const input = view.search?.searchComponent?.inputEl;
-          if (input) {
-            record.input = input; record.open = !!input.value;
-            const original = {placeholder:input.getAttribute('placeholder'), label:input.getAttribute('aria-label')};
-            const label = type === 'file-explorer' ? '筛选文件列表' : '筛选大纲';
-            input.setAttribute('placeholder',label + '…'); input.setAttribute('aria-label',label);
-            const currentInput = () => this.currentPanel(record) && view.search?.searchComponent?.inputEl === input && view.containerEl.contains(input);
-            const change = () => { if (!currentInput()) return; if (input.value) record.open = true; this.schedule(); };
-            const key = e => { if (!currentInput() || e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); e.stopPropagation(); if (input.value) { input.value = ''; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true})); } else { record.open = false; this.updateFileFilter(record); record.filterButton?.focus(); } };
-            input.addEventListener('input',change); input.addEventListener('change',change); input.addEventListener('keydown',key,true);
-            record.cleanups.push(() => { input.removeEventListener('input',change); input.removeEventListener('change',change); input.removeEventListener('keydown',key,true); for (const [attr,value] of [['placeholder',original.placeholder],['aria-label',original.label]]) { if (value === null) input.removeAttribute(attr); else input.setAttribute(attr,value); } });
-            const clear = view.search.searchComponent.clearButtonEl;
-            if (clear) {
-              const role = clear.getAttribute('role'), tab = clear.getAttribute('tabindex');
-              const keyClear = e => { if (currentInput() && view.search.searchComponent.clearButtonEl === clear && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); clear.click(); input.focus(); } };
-              clear.setAttribute('role','button'); clear.tabIndex = 0; clear.addEventListener('keydown',keyClear);
-              record.cleanups.push(() => { clear.removeEventListener('keydown',keyClear); for (const [attr,value] of [['role',role],['tabindex',tab]]) { if (value === null) clear.removeAttribute(attr); else clear.setAttribute(attr,value); } });
-            }
-          }
-        }
+  syncPanelTools() { SidebarController.syncPanelTools(this, setIcon); }
 
-        const nativeHeader = view.containerEl.querySelector('.nav-header');
-        if (nativeHeader) {
-          const observer = new nativeHeader.ownerDocument.defaultView.MutationObserver(() => {
-            if (!this.currentPanel(record)) return;
-            if (compact) this.syncFlatPanelTools(record);
-            if (!record.disposed && this.menuHost === host && this.menuIsCurrent && !this.menuIsCurrent()) this.closeMenu();
-          });
-          observer.observe(nativeHeader, {subtree:true, childList:true, attributes:true, attributeFilter:['class','aria-pressed','aria-label','title','disabled','aria-disabled']});
-          record.cleanups.push(() => observer.disconnect());
-        }
-        this.panelTools.set(host, record);
-        record.tools = host.ownerDocument.createElement('div'); record.tools.className = 'tp-panel-tools'; host.append(record.tools);
-        if (compact) {
-          if (record.input) record.filterButton = this.button(record.tools, type === 'outline' ? '筛选大纲' : '筛选文件列表', 'list-filter', () => {
-            if (this.currentPanel(record) && view.containerEl.contains(record.input)) this.toggleFileFilter(record);
-          });
-        } else {
-          record.menuButton = this.button(record.tools, '面板更多操作', 'ellipsis', () => this.openPanelMenu(record));
-          record.menuButton.setAttribute('aria-haspopup', 'menu'); record.menuButton.setAttribute('aria-expanded', 'false');
-        }
-      }
-      if (record.compact) this.syncFlatPanelTools(record);
-      this.updateFileFilter(record);
-    }
-    if (this.menu && this.menuIsCurrent && !this.menuIsCurrent()) this.closeMenu();
-  }
+  syncFlatPanelTools(record) { SidebarController.syncFlatPanelTools(this, record, setIcon); }
 
-  syncFlatPanelTools(record) {
-    if (!this.currentPanel(record)) return;
-    const actions = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')];
-    const roles = record.view.getViewType() === 'file-explorer'
-      ? [['create','.lucide-edit,.lucide-file-plus'],['folder','.lucide-folder-plus'],['filter'],['sort','.lucide-sort-asc,.lucide-sort-desc'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']]
-      : [['filter'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']];
-    const ordered = [];
-    for (const [role, selector] of roles) {
-      if (role === 'filter') { if (record.filterButton) ordered.push(record.filterButton); continue; }
-      const previous = record.proxies.get(role);
-      const native = actions.find(button => button !== record.view.autoRevealButtonEl && button !== record.view.followCursorButtonEl && button.querySelector(selector));
-      if (previous && previous.native !== native) { previous.button.remove(); record.proxies.delete(role); }
-      if (!native) continue;
-      let proxy = record.proxies.get(role);
-      if (!proxy) {
-        const button = this.button(record.tools, '', '', event => {
-          // Do not let the initiating proxy click dismiss the native popup it opens.
-          event.stopPropagation?.();
-          if (!this.currentPanel(record) || record.proxies.get(role)?.button !== button || !record.tools.contains(button) || !record.view.containerEl.querySelector('.nav-header')?.contains(native) || native.disabled || native.getAttribute('aria-disabled') === 'true') return;
-          const rect = button.getBoundingClientRect();
-          const click = new native.ownerDocument.defaultView.MouseEvent('click', {bubbles:true,clientX:rect.left,clientY:rect.bottom});
-          // Native sort binds menu lifetime to currentTarget; the hidden source would close it after 500ms.
-          if (role === 'sort') Object.defineProperty(click, 'currentTarget', {value:button});
-          native.dispatchEvent(click);
-          this.schedule();
-        });
-        proxy = {native,button}; record.proxies.set(role,proxy); record[role + 'Button'] = button;
-      }
-      const label = native.getAttribute('aria-label') || native.title || '';
-      const icon = native.querySelector('svg')?.getAttribute('class')?.match(/lucide-([\w-]+)/)?.[1];
-      if (proxy.button.getAttribute('aria-label') !== label) { proxy.button.setAttribute('aria-label',label); proxy.button.title = label; }
-      if (proxy.icon !== icon) { proxy.button.textContent = ''; if (icon) setIcon(proxy.button,icon); proxy.icon = icon; }
-      const pressed = native.getAttribute('aria-pressed');
-      if (pressed === null) proxy.button.removeAttribute('aria-pressed');
-      else if (proxy.button.getAttribute('aria-pressed') !== pressed) proxy.button.setAttribute('aria-pressed',pressed);
-      proxy.button.disabled = !!native.disabled || native.getAttribute('aria-disabled') === 'true';
-      ordered.push(proxy.button);
-    }
-    // Native state refreshes must not detach the keyboard-focused button.
-    ordered.forEach((button,index) => {
-      if (record.tools.children[index] !== button) record.tools.insertBefore(button,record.tools.children[index] || null);
-    });
-  }
+  updateFileFilter(record) { SidebarController.updateFileFilter(record); }
 
-  updateFileFilter(record) {
-    if (!record.input) return;
-    const active = !!record.input.value;
-    record.view.containerEl.classList.toggle('tp-filter-open', record.open || active);
-    record.filterButton?.setAttribute('aria-pressed', String(record.open || active));
-
-  }
-
-  toggleFileFilter(record) {
-    if (!this.currentPanel(record) || !record.input || record.view.search?.searchComponent?.inputEl !== record.input || !record.view.containerEl.contains(record.input)) return;
-    record.open = !!record.input.value || !record.open;
-    this.updateFileFilter(record);
-    if (record.open) { record.view.search.show(); record.input.focus(); }
-  }
-
-  nativeActionState(view, button) {
-    if (button === view.autoRevealButtonEl) return !!view.autoRevealFile;
-    if (button === view.followCursorButtonEl) return button.classList.contains('is-active');
-    const pressed = button.getAttribute('aria-pressed');
-    return pressed === 'true' ? true : pressed === 'false' ? false : undefined;
-  }
+  toggleFileFilter(record) { SidebarController.toggleFileFilter(this, record); }
 
   currentPanel(record) {
     return !record.disposed && this.canUseHost(record.host) && this.panelTools.get(record.host) === record && this.activePanel(record.host) === record.view;
-  }
-
-  openPanelMenu(record) {
-    if (!record.menuButton || !this.currentPanel(record)) return;
-    const states = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')].map(button => ({button, checked:this.nativeActionState(record.view, button), label:button.getAttribute('aria-label') || button.title}));
-    const isCurrent = () => this.currentPanel(record) && states.every(({button,checked,label}) => record.view.containerEl.contains(button) && this.nativeActionState(record.view, button) === checked && (button.getAttribute('aria-label') || button.title) === label);
-    this.showActionMenu(record.menuButton, (add, menu) => {
-      this.addPanelActions(record, add, record.menuButton);
-    }, record.host, isCurrent);
-  }
-
-  addPanelActions(record, add, anchor) {
-    const current = () => this.currentPanel(record);
-    if (record.input) {
-      const label = record.view.getViewType?.() === 'outline' ? '筛选大纲' : '筛选文件列表';
-      add(label + (record.input.value ? '：生效中…' : '…'), 'list-filter', () => { if (current()) this.toggleFileFilter(record); });
-    }
-    const actions = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')];
-      for (const button of actions) {
-        if (button === record.view.followCursorButtonEl || button === record.view.autoRevealButtonEl) continue;
-        const isCreate = !!button.querySelector('.lucide-edit,.lucide-file-plus,.lucide-folder-plus');
-        if (record.input && button === record.view.search?.buttonEl) continue;
-        const label = button.getAttribute('aria-label') || button.title;
-        if (!label) continue;
-        const checked = this.nativeActionState(record.view, button);
-        const icon = button.querySelector('svg')?.getAttribute?.('class')?.match(/lucide-([\w-]+)/)?.[1] || (isCreate ? 'plus' : 'sliders-horizontal');
-        add(label + (checked === undefined ? '' : checked ? '：已开启' : '：已关闭'), icon, () => {
-          if (!current() || !record.view.containerEl.contains(button) || this.nativeActionState(record.view, button) !== checked) return;
-          const rect = anchor.getBoundingClientRect();
-          button.dispatchEvent(new button.ownerDocument.defaultView.MouseEvent('click',{bubbles:true,clientX:rect.left,clientY:rect.bottom}));
-          this.schedule();
-        }, checked);
-      }
   }
 
   closeMenu() {
@@ -908,81 +655,16 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   canUseHost(host) {
-    return !this.stopped && host.isConnected && this.pickers.has(host) && !this.app.workspace[this.hostSide(host) + 'Split'].collapsed;
+    return !this.stopped && host.isConnected && this.sidebarHosts.has(host) && !this.app.workspace[this.hostSide(host) + 'Split'].collapsed;
   }
 
-  openViews(host, anchor = this.pickers.get(host)) {
-    const b = this.pickers.get(host);
-    if (!b || !this.canUseHost(host)) return;
-    const view = this.activePanel(host);
-    this.showActionMenu(anchor, (add, menu) => {
-      // The original tabs remain the source of truth, including third-party views.
-      for (const tab of host.querySelectorAll('.workspace-tab-header')) {
-        const title = ToolbarModel.displayName(tab.dataset.type, tab.querySelector('.workspace-tab-header-inner-title')?.textContent || tab.getAttribute('aria-label') || '面板');
-        add(title, 'panel-top', () => {
-          if (!host.contains(tab)) return;
-          const leaf = this.app.workspace.getLeavesOfType(tab.dataset.type).find(item => item.tabHeaderEl === tab);
-          if (leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
-          this.schedule();
-        }, tab.classList.contains('is-active'));
-      }
-      menu.addSeparator();
-      add('打开其他功能…','layout-grid',() => this.openLauncher());
-    }, host, () => this.canUseHost(host) && this.pickers.get(host) === b && this.activePanel(host) === view);
-  }
+  syncImageEditors() { SidebarController.syncImageEditors(this, editEmbeddedImage); }
 
-  syncImageEditors() {
-    const current = new Set(this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.containerEl));
-    for (const el of this.imageEditors || []) if (!current.has(el)) el.removeEventListener('click', editEmbeddedImage, true);
-    for (const el of current) if (!this.imageEditors?.has(el)) el.addEventListener('click', editEmbeddedImage, true);
-    this.imageEditors = current;
-  }
+  syncFileReveals() { SidebarController.syncFileReveals(this, centerAutoReveal); }
 
-  syncFileReveals() {
-    const current = new Set(this.app.workspace.getLeavesOfType('file-explorer').map(leaf => leaf.view));
-    for (const [view, dispose] of this.fileReveals) if (!current.has(view)) { dispose(); this.fileReveals.delete(view); }
-    for (const view of current) {
-      if (this.fileReveals.has(view) || typeof view.revealActiveFile !== 'function' || typeof view.tree?.infinityScroll?.scrollIntoView !== 'function') continue;
-      this.fileReveals.set(view, centerAutoReveal(view, () => !this.stopped));
-      if (view.autoRevealFile) view.revealActiveFile();
-    }
-  }
-
-  syncNavigationFades() {
-    const current = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content:is([data-type="outline"],[data-type="niflheim-recent-documents"]) > .view-content, .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="file-explorer"] > .nav-files-container'));
-    for (const [el, record] of this.outlines) if (!current.has(el)) { record.dispose(); this.outlines.delete(el); }
-    for (const el of current) {
-      if (!this.outlines.has(el)) {
-        let child = null;
-        const update = () => {
-          if (!el.isConnected) return;
-          if (child !== el.firstElementChild) {
-            if (child) observer.unobserve(child);
-            child = el.firstElementChild;
-            if (child) observer.observe(child);
-          }
-          const state = fadeState(el.scrollTop, el.scrollHeight, el.clientHeight);
-          for (const [name, value] of [['--tp-fade-top', state.top ? '0' : '1'], ['--tp-fade-bottom', state.bottom ? '0' : '1']]) {
-            if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
-          }
-        };
-        const observer = new ResizeObserver(update);
-        observer.observe(el);
-        const mutation = new MutationObserver(update);
-        mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
-        el.addEventListener('scroll', update, { passive: true });
-        this.outlines.set(el, { update, dispose() {
-          observer.disconnect(); mutation.disconnect(); el.removeEventListener('scroll', update);
-          el.style.removeProperty('--tp-fade-top'); el.style.removeProperty('--tp-fade-bottom');
-        } });
-      }
-      this.outlines.get(el).update();
-    }
-  }
+  syncNavigationFades() { SidebarController.syncNavigationFades(this, fadeState); }
 
   teardown() {
-    for (const el of this.imageEditors || []) el.removeEventListener('click', editEmbeddedImage, true);
-    this.imageEditors = null;
     this.focusMode?.exit();
     this.currentFileCleanup?.(); this.currentFileCleanup = null;
     for (const ref of this.activeEvents) this.app.workspace.offref(ref);
@@ -990,18 +672,11 @@ module.exports = class PersonalUI extends Plugin {
     window.removeEventListener('resize', this.onResize);
     this.closeMenu();
     this.launcher?.close(); this.launcher = null;
-    for (const dispose of this.fileReveals.values()) dispose();
-    this.fileReveals.clear();
-    for (const record of this.panelTools.values()) record.dispose();
-    this.panelTools.clear();
-    for (const record of this.outlines.values()) record.dispose();
-    this.outlines.clear();
-    for (const [host, b] of this.pickers) { b.remove(); host.classList.remove('tp-pane-header', 'tp-pane-native-tabs'); }
-    this.pickers.clear();
+    SidebarController.disposeSidebar(this, editEmbeddedImage);
     this.resize?.disconnect(); this.resize = null;
     this.tabWidths = null;
     this.restoreTabs();
-    this.bar?.remove(); this.bar = null; this.fallback = null;
+    this.bar?.remove(); this.bar = null; this.fallback = null; this.topbarPins = null; this.topbarPinKey = '';
     document.body.classList.remove('tp-toolbar-enabled');
     document.body.classList.remove('tp-tabs-close-always', 'tp-no-outline-fade', 'tp-no-file-fade');
     document.body.classList.remove('nf-compact', 'nf-book-size');

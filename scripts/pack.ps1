@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Path $PSScriptRoot -Parent
 $manifest = Get-Content -LiteralPath (Join-Path $project 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.id -ne 'niflheim-companion' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {
+if ($manifest.id -ne 'niflheim' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {
     throw 'Invalid Niflheim manifest.'
 }
 & node (Join-Path $project 'build.cjs')

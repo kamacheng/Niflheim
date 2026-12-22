@@ -24,8 +24,8 @@ function fixture(){
   class Event{constructor(type,options={}){this.type=type;Object.assign(this,options);}}
   document.defaultView={MutationObserver:Observer,Event,MouseEvent:Event};Element.document=document;host.ownerDocument=document;
   const c={module:{exports:{}},document,window:{addEventListener(){},removeEventListener(){}},ResizeObserver:Observer,MutationObserver:Observer,ThemeSettingsModel:require('../src/settings-model.js'),ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{},PluginSettingTab:class{},Notice:class{},setIcon(el,icon){el.dataset.icon=icon;}})};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),c);
-  const p=new c.module.exports();p.activeEvents=[];p.pickers=new Map();p.panelTools=new Map();p.toolbarPrefs={pinned:[],nativeSides:[]};p.calls=[];p.schedule=()=>p.calls.push('schedule');p.command=id=>p.calls.push(id);p.launchCommand=id=>p.calls.push(id);p.openLauncher=()=>p.calls.push('launcher');p.openSettings=()=>p.calls.push('theme');p.openSideMenu=side=>p.calls.push('menu:'+side);p.openVault=()=>p.calls.push('vault-list');
+  require('./helpers/load-plugin.cjs')(c);
+  const p=new c.module.exports();p.activeEvents=[];p.sidebarHosts=new Set();p.panelTools=new Map();p.toolbarPrefs={pinned:[]};p.calls=[];p.schedule=()=>p.calls.push('schedule');p.command=id=>p.calls.push(id);p.launchCommand=id=>p.calls.push(id);p.openLauncher=()=>p.calls.push('launcher');p.openSettings=()=>p.calls.push('theme');p.openSideMenu=side=>p.calls.push('menu:'+side);p.openVault=()=>p.calls.push('vault-list');
   p.app={customCss:{theme:'Niflheim'},workspace:{on(){},leftSplit:{collapsed:false},rightSplit:{collapsed:true}},vault:{getName:()=> '示例知识库'},setting:{open:()=>p.calls.push('settings')}};
   return {p,document,observers,P:c.module.exports};
 }
@@ -52,7 +52,7 @@ function panelFixture(type='file-explorer') {
   const f=fixture(), {p,document}=f, host=new Element(), tab=new Element(), title=new Element(), container=new Element(), nav=new Element(), create=new Element('button'), svg=new Element('svg'), input=new Element('input');
   host.side='left';tab.className='workspace-tab-header is-active';tab.dataset.type=type;title.className='workspace-tab-header-inner-title';title.textContent=type==='outline'?'大纲':'文件';tab.append(title);host.append(tab);nav.className='nav-header';create.className='nav-action-button';create.setAttribute('aria-label','新建笔记');svg.className='lucide-edit';create.append(svg);nav.append(create);container.append(nav,input);
   const view={containerEl:container,getViewType:()=>type,search:{searchComponent:{inputEl:input},show(){}}};
-  p.app.workspace.getLeavesOfType=()=>[{tabHeaderEl:tab,view}];document.querySelectorAll=()=>[host];p.syncPickers();
+  p.app.workspace.getLeavesOfType=()=>[{tabHeaderEl:tab,view}];document.querySelectorAll=()=>[host];p.syncSidebarHeaders();
   const natives={create};
   for(const [role,icon,label] of [['folder','folder-plus','新建文件夹'],['sort','sort-asc','排序'],['collapse','chevrons-down-up','全部折叠']]){
     if(type==='outline'&&role!=='collapse')continue;
@@ -75,10 +75,12 @@ test('flat file tools preserve exact native order and dispatch sort at the visib
   assert.equal(record.menuButton,undefined);record.tools.children[3].getBoundingClientRect=()=>({left:123,bottom:456});record.tools.children[3].click();
   assert.equal(event.clientX,123);assert.equal(event.clientY,456);assert.equal(event.bubbles,true);
 });
-test('D2 file header is a picker plus five flat tools; Escape returns locally',()=>{
+test('D2 file header keeps native tabs with five flat tools and no hidden picker; Escape returns locally',()=>{
   const {p,host,view,create,input}=panelFixture();let created=0;create.addEventListener('click',()=>created++);p.syncPanelTools();
-  const picker=p.pickers.get(host),record=p.panelTools.get(host);assert.equal(picker.tagName,'BUTTON');assert.equal(picker.getAttribute('aria-haspopup'),'menu');
-  let switched;p.openViews=(h,a)=>switched=[h,a];picker.click();assert.deepEqual(switched,[host,picker]);
+  const record=p.panelTools.get(host);
+  assert.equal(host.classList.contains('tp-pane-header'),true);
+  assert.equal(host.querySelector('.tp-pane-picker'),null);
+  assert.equal(p.openViews,undefined);
   assert.ok(record.tools);assert.equal(record.tools.children.length,5);record.createButton.click();assert.equal(created,1);
   record.filterButton.click();assert.equal(record.open,true);assert.equal(input.focused,true);
   const escape=()=>input.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});
@@ -95,38 +97,27 @@ test('outline has filter and collapse without changing native follow state',()=>
   p.toggleFileFilter(record);input.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(record.filterButton.focused,true);
   record.dispose();assert.equal(record.tools.isConnected,false);
 });
-test('D2 replacement views dispose local tools and leave Git business controls native',()=>{
-  const {p,host,view,create}=panelFixture();p.syncPanelTools();const old=p.panelTools.get(host);p.syncPanelTools();assert.equal(p.panelTools.get(host),old);assert.equal(host.querySelectorAll('.tp-panel-tools').length,1);
-  const git={getViewType:()=> 'git-view',containerEl:new Element()},gitHeader=new Element();gitHeader.className='nav-header';gitHeader.append(create);git.containerEl.append(gitHeader);p.activePanel=()=>git;p.syncPanelTools();const current=p.panelTools.get(host);
-  assert.equal(old.disposed,true);assert.equal(old.tools.isConnected,false);assert.equal(current.tools.children.length,1);assert.equal(git.containerEl.classList.contains('tp-compact-navigation'),false);assert.equal(create.parentElement,gitHeader);
-  let items,guard;p.showActionMenu=(anchor,populate,h,isCurrent)=>{assert.equal(anchor,current.menuButton);assert.equal(h,host);guard=isCurrent;items=[];populate((title,icon,run)=>items.push({title,run}),{addSeparator(){}});};current.menuButton.click();assert.ok(items.some(i=>i.title==='新建笔记'));assert.ok(!items.some(i=>i.title.includes('原生标签栏')));assert.equal(guard(),true);p.activePanel=()=>view;assert.equal(guard(),false);
+test('non-compact views dispose previous flat tools, keep native controls intact and add no redundant ellipsis menu',()=>{
+  const {p,host,create}=panelFixture();p.syncPanelTools();const old=p.panelTools.get(host);p.syncPanelTools();assert.equal(p.panelTools.get(host),old);assert.equal(host.querySelectorAll('.tp-panel-tools').length,1);
+  for(const type of ['git-view','search','backlink','tag','all-properties']){
+    const panel={getViewType:()=>type,containerEl:new Element()},header=new Element();header.className='nav-header';header.append(create);panel.containerEl.append(header);
+    p.activePanel=()=>panel;p.syncPanelTools();
+    assert.equal(p.panelTools.has(host),false);
+    assert.equal(host.querySelectorAll('.tp-panel-tools').length,0);
+    assert.equal(panel.containerEl.classList.contains('tp-compact-navigation'),false);
+    assert.equal(create.parentElement,header);
+  }
+  assert.equal(old.disposed,true);assert.equal(old.tools.isConnected,false);
+  assert.equal(p.openPanelMenu,undefined);assert.equal(p.addPanelActions,undefined);
 });
-test('native tabs stay visible on both sides regardless of legacy preference, with no fold menu',()=>{
-  const {p,host}=panelFixture('git-view');p.syncPanelTools();let guard,items;p.showActionMenu=(anchor,populate,h,isCurrent)=>{guard=isCurrent;items=[];populate((title)=>items.push(title),{addSeparator(){}});};
-  for(const side of ['left','right']){host.side=side;for(const stored of [[],['left'],['right'],['left','right']]){p.toolbarPrefs.nativeSides=stored;p.syncPickers();assert.equal(host.classList.contains('tp-pane-native-tabs'),true);}}
-  host.side='left';p.toolbarPrefs.nativeSides=[];p.panelTools.get(host).menuButton.click();assert.equal(guard(),true);assert.ok(!items.some(t=>t.includes('原生标签栏')));p.toolbarPrefs.nativeSides=['left'];assert.equal(guard(),true);assert.equal(p.toggleNativeTabs,undefined);
-});
-test('D2 pane actions and picker menus invalidate when their sidebar collapses',()=>{
-  const {p,host}=panelFixture('git-view');p.syncPanelTools();const record=p.panelTools.get(host);let guard;
-  p.showActionMenu=(anchor,populate,h,current)=>{guard=current;populate(()=>{},{addSeparator(){}});};
-  p.openPanelMenu(record);assert.equal(guard(),true);p.app.workspace.leftSplit.collapsed=true;assert.equal(guard(),false);
-  assert.equal(p.currentPanel(record),false);
-  p.app.workspace.leftSplit.collapsed=false;p.openViews(host,p.pickers.get(host));assert.equal(guard(),true);
-  p.app.workspace.leftSplit.collapsed=true;assert.equal(guard(),false);
-});
-test('D2 open panel menu expires on external native toggle or label changes',()=>{
-  const {p,host,view}=panelFixture('git-view'),native=new Element('button');native.className='nav-action-button';native.setAttribute('aria-pressed','true');native.setAttribute('aria-label','Git 自动刷新');view.containerEl.querySelector('.nav-header').append(native);p.syncPanelTools();const record=p.panelTools.get(host);let guard;
-  p.showActionMenu=(anchor,populate,h,current)=>{guard=current;populate(()=>{},{addSeparator(){}});};
-  p.openPanelMenu(record);assert.equal(guard(),true);native.setAttribute('aria-pressed','false');assert.equal(guard(),false);
-  p.openPanelMenu(record);assert.equal(guard(),true);native.setAttribute('aria-label','另一个状态');assert.equal(guard(),false);
-  p.openPanelMenu(record);assert.equal(guard(),true);native.remove();assert.equal(guard(),false);
-});
-test('D2 native header mutations close stale menus without a workspace refresh and dispose safely',()=>{
-  const {p,host,view,create,observers}=panelFixture('git-view');p.syncPanelTools();const record=p.panelTools.get(host),header=view.containerEl.querySelector('.nav-header');
-  p.showActionMenu=(anchor,populate,h,guard)=>{p.menu={hide(){}};p.menuHost=h;p.menuIsCurrent=guard;populate(()=>{},{addSeparator(){}});};
-  p.openPanelMenu(record);const observer=observers.find(o=>o.el===header);assert.ok(observer);
-  observer.fn();assert.ok(p.menu);create.setAttribute('aria-label','已改变的原生操作');observer.fn();assert.equal(p.menu,null);
-  record.dispose();assert.equal(observer.disconnected,true);p.menu={hide(){throw new Error('Disposed observer affected another menu');}};p.menuHost=host;p.menuIsCurrent=()=>false;observer.fn();assert.ok(p.menu);
+test('sidebar header class is attached and cleanly removed on host detach',()=>{
+  const {p,host,document}=panelFixture('git-view');
+  assert.equal(host.classList.contains('tp-pane-header'),true);
+  assert.equal(p.sidebarHosts.has(host),true);
+  document.querySelectorAll=()=>[];
+  p.syncSidebarHeaders();
+  assert.equal(host.classList.contains('tp-pane-header'),false);
+  assert.equal(p.sidebarHosts.size,0);
 });
 test('file auto reveal is absent from flat tools while all native actions remain untouched',()=>{
   const {p,host,view}=panelFixture();
@@ -188,5 +179,28 @@ test('all flat native actions use one coordinate-bearing click and do not rewrit
     }
     assert.deepEqual(header.children.map(b=>b.getAttribute('aria-label')),before);
   }
+});
+test('frameless insets and optional topbar pins expand header safely without leaving empty wrappers',()=>{
+  const {p,P}=fixture();
+  const base=P.headerWidths(0,0,1400);
+  const frameless=P.headerWidths(0,0,1400,{right:138});
+  assert.ok(frameless.right>=base.right+138);
+  const mac=P.headerWidths(0,0,1400,{left:78});
+  assert.ok(mac.left>=base.left+78);
+  p.makeBar();
+  p.settings={topbarPins:false};
+  p.toolbarPrefs={pinned:['command:a']};
+  p.getLauncherItems=()=>[{id:'command:a',label:'Git 差异',icon:'file-diff',shortcut:'Alt+D',run:()=>p.calls.push('pin-a')}];
+  assert.equal(p.syncTopbarPins(),0);
+  assert.equal(p.topbarPins,null);
+  assert.equal(p.right.children.length,5);
+  p.settings.topbarPins=true;
+  assert.ok(p.syncTopbarPins()>0);
+  assert.equal(p.topbarPins.children.length,1);
+  p.topbarPins.children[0].click();
+  assert.deepEqual(p.calls,['pin-a']);
+  p.settings.topbarPins=false;
+  assert.equal(p.syncTopbarPins(),0);
+  assert.equal(p.topbarPins,null);
 });
 module.exports={fixture,Element};

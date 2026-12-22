@@ -1,54 +1,71 @@
-# Niflheim 2.0.0 本地测试版
+# Niflheim 2.4.0
 
-适用于 Obsidian 桌面版。装一个插件就能使用内置外观、标签栏、侧栏、专注模式和图片编辑。无需另装主题，也无需运行旧版的安装或更新脚本。这个版本没有发布。
+适用于 Obsidian 桌面版的独立一体化外观与工作区插件。仅安装单个插件即可获得内置浅/深色外观、紧凑顶栏与分屏切换、侧栏精简工具、功能启动器、本机最近文档、沉浸专注模式与图片单击编辑，无需另装外部主题或辅助脚本。
 
-## 先在测试库体验
+## 核心特性
 
-本地已准备 [体验库](verification/体验库/使用说明.md)。在 Obsidian 选择「打开本地仓库」，选中本项目的 `verification/体验库` 文件夹即可。这个库只含示例笔记和独立插件。首次打开按 Obsidian 提示启用本地插件。
+- **双色系纸感外观**：内置 **8 套浅色纸感配色**（默认石墨白）与 **4 套深色配色**（默认夜幕石板），统一代码块、无边框柔纸底行内代码（霞鹜文楷中文回退）、柔和无影胶囊链接（区分内部/未创建/外部链接，且不误伤 `[0]`、`[&1]` 等纯方括号占位文本）、左侧彩条 Callout、圆角任务复选框与渐变分隔线。
+- **紧凑顶栏与分屏适配**：统一顶部导航栏与文档标签，兼容 Obsidian 隐藏标题栏（无边框窗口），自动为 Windows/macOS 窗口控制区留出安全间距；多栏分屏时自动切换为精简视图切换胶囊；支持按需在顶栏右侧展示最多 3 个置顶快捷命令。
+- **侧栏精简与最近文档**：单行 36px 侧栏头部，带当前页签高亮指示条与工具区垂直分隔线；文件列表、大纲与最近文档均支持平滑边缘渐隐；最近文档提供筛选、刷新与二次确认清空工具条。
+- **升级版功能面板**：按「已置顶 / 全部功能」分组展示，支持 Lucide 图标、只读快捷键徽标显示与按快捷键关键词检索。
+- **沉浸专注模式**：顶部全宽热区悬停唤出悬浮工具条，支持段落聚焦（深浅色自适应弱化亮度）、打字机居中、大纲随开随关、同分组换页保持专注，以及 `F6` 键盘操作、`Esc` 退出。
+- **五页设置中心**：重组为「外观与配色（含深浅切换实时预览卡片）」「正文与标题」「导航与工作台」「专注模式」「方案与同步」，顶部展示当前插件版本号便于核对实装状态。
 
-想自己新建测试库时，可按以下步骤安装。
+## 安装与启用
 
-1. 打开一个独立的测试库，在「设置 → 外观」选择 Obsidian 默认主题。浅色模式可看到石墨白。插件会尊重当前的深浅色选择。
-2. 关闭测试库，将 [本地安装包](dist/Niflheim-2.0.0.zip) 解压到测试库的 `.obsidian/plugins/` 下。使用自定义配置目录时，请替换 `.obsidian`。
-3. 确认 `niflheim-companion` 目录下直接放着 `manifest.json`、`main.js`、`styles.css`。重开测试库，在「设置 → 第三方插件」启用 Niflheim。
-4. 在「设置 → Niflheim」调整外观。停用后回到原有外观。插件不会安装、删除或自动切换主题。
+1. 在 Obsidian「设置 → 外观」选择默认主题（插件会自动尊重当前的浅色/深色模式选择）。
+2. 关闭目标库，将发布包 `dist/Niflheim-2.4.0.zip` 解压到库的 `.obsidian/plugins/` 下（如使用自定义配置目录，请替换 `.obsidian`）。
+3. 确认 `.obsidian/plugins/niflheim/` 下直接包含 `manifest.json`、`main.js`、`styles.css` 三个文件。
+4. 重新打开库，在「设置 → 第三方插件」启用 **Niflheim**；停用插件即可完整恢复原有外观。
 
-新装默认使用石墨白，顶栏集成常用命令和文档标签。通过「导航与标签 → 隐藏左侧功能区」可以恢复原生功能区。原生设置已隐藏功能区时，还需要在 Obsidian 外观设置中打开它。
+> 正文默认优先使用 Obsidian 原生字体与字号；未指定时默认采用 18 px 字号与本机霞鹜文楷（缺少时自动回退系统字体）。
 
-正文优先使用已有的字体及字号。没有指定字号时按 18 px 排版。未指定字体时优先使用本机的霞鹜文楷，缺少时回退到本机其他字体。安装包不含字体。希望不同设备的字形一致，可以在两台设备上安装相同字体。
+## 从旧版 `niflheim-companion` 迁移
 
-在实时预览中，单击图片选中对应的 Markdown 引用，右上角放大镜打开大图，右下角拖动改尺寸。阅读视图保留 Obsidian 原生看图行为。专注模式下按 F6 操作工具栏，按 Esc 退出。
+自 `2.1.0` 起，插件 ID 由 `niflheim-companion` 正式统一为 `niflheim`。迁移步骤：
 
-## 从 1.2.0 试升级和回退
+1. 关闭目标库，将 `.obsidian/plugins/niflheim-companion/` 中的 `data.json`（及已有的 `profile.json`）复制到 `.obsidian/plugins/niflheim/`。
+2. 放入新版本的 `manifest.json`、`main.js`、`styles.css`。
+3. 在 `.obsidian/community-plugins.json` 中移除 `niflheim-companion` 并启用 `niflheim`，随后删除旧目录避免重复加载。
 
-沿用 `niflheim-companion` 标识。先在测试库副本操作，保留原插件目录和原生外观设置的备份。停用旧插件并关闭库，仅替换上述三个文件。保留 `data.json` 和已存在的 `profile.json`，不要同时启用两份插件。
+## 数据存放与跨设备同步
 
-升级读取旧版每个库的配色、个人方案、导航和工具栏偏好。可手动切回 Obsidian 默认主题，原 Niflheim 主题目录可以保留。使用其他主题时，第三方样式可能影响最终效果。需要回退时，关闭库，将插件目录从备份还原，并重新选回原来的主题。
-
-旧版的 Setup.cmd 管理主题和插件两个部分。独立版测试库请仅使用此目录的三文件安装包，避免混用两种更新流程。
-
-## 外观和本机记录
-
-| 内容 | 存放位置 | 如何处理 |
+| 内容 | 存放位置 | 说明 |
 | --- | --- | --- |
-| 插件代码和内置外观 | 插件目录的三个安装文件 | 一起替换即可更新 |
-| 可选的外观快照 | 插件目录的 `profile.json` | 同步外观、个人方案、置顶命令和侧栏偏好 |
-| 当前库的工作设置 | 插件目录的 `data.json` | 保留本地，含上次同步的校验值 |
-| 最近文档和访问时间 | Windows 的 `%LOCALAPPDATA%\Niflheim\history\` | 按库的本机路径分开保存，不进入安装包和外观快照 |
-| 原生字体、字号、明暗模式和开关 | Obsidian 原生设置 | 由 Obsidian 管理，插件不代为改写 |
+| 插件程序与内置样式 | `.obsidian/plugins/niflheim/` 三文件 | 整体替换即可更新 |
+| 可选跨设备快照 | 插件目录的 `profile.json` | 仅含外观、个人方案、置顶命令与偏好，主动写入才生成 |
+| 本机工作设置 | 插件目录的 `data.json` | 建议在 `.gitignore` 中忽略，仅留本地 |
+| 最近文档历史 | Windows: `%LOCALAPPDATA%\Niflheim\history\`<br>macOS: `~/Library/Application Support/Niflheim/history/`<br>Linux: `$XDG_STATE_HOME/Niflheim/history/` | 按库路径独立保存，不进入安装包与 `profile.json` |
 
-需要跨设备沿用个人方案时，在「Niflheim → 个人方案」点「写入同步文件」并确认。通过已有的 Git 或同步工具传递 `profile.json`，并排除 `data.json`。插件本身不联网，不提交或推送 Git。更新安装包也不会上传个人设置。
+在「设置 → Niflheim → 方案与同步」中可手动「写入同步文件」或「应用同步文件」，通过自有 Git/同步盘同步 `profile.json` 即可。
 
-另一台设备启动插件时，首次安装或本地设置与上次同步一致会自动应用更新。已有独立设置或两端都改过时，保留本地设置。在「个人方案」中点「应用同步文件」可导入，点「写入同步文件」可以当前设置替换快照。两项操作都需要确认。遇到格式错误或尚未处理的合并冲突时，先修复文件。
+## 本地开发与架构
 
-macOS 的历史目录为 `~/Library/Application Support/Niflheim/history/`，Linux 使用 `$XDG_STATE_HOME/Niflheim/history/`，未设该变量时使用 `~/.local/state/Niflheim/history/`。本轮实测平台为 Windows。
+源码位于 `src/` 与 `styles/`，由 `build.cjs` 与 `scripts/overrides.cjs` 零外部构建依赖直接装配为 `dist/niflheim/` 三文件：
 
-## 本地开发
+- `src/plugin.js`：插件生命周期、设置与快照持久化、顶栏/标签/菜单协调。
+- `src/sidebar-controller.js`：侧栏头部、紧凑导航工具条、渐隐滚动、自动定位与图片编辑绑定。
+- `src/workspace-helpers.js`：顶栏宽度计算、渐隐状态、可见文件追踪、整标签拖拽重排。
+- `src/focus-mode.js`：专注模式状态机、CM6 段落装饰、打字机居中与大纲联动。
+- `src/settings-model.js` / `src/settings-ui.js`：设置数据模型、配色预设与五页设置界面。
+- `src/launcher-ui.js` / `src/toolbar-model.js`：功能启动器与快捷键格式化/检索模型。
+- `src/recent-documents.js` / `src/shared-profile.js`：本机最近文档视图与跨设备快照读写。
 
-`src/` 是插件源码，`styles/` 是内置样式，`scripts/overrides.cjs` 生成各设置项对应的样式规则。无需外部主题源码或网络资源。`main.js` 和 `styles.css` 是生成文件。
+常用命令（需要 Node.js 20.19+ / 22.13+ / 24+）：
 
-- 构建使用 `node build.cjs`，仅依赖 Node.js。输出在 `dist/niflheim-companion/`。
-- 运行测试使用 Node.js 24，首次运行 `npm ci` 安装开发依赖，再运行 `npm test`。也可以把 `NIFLHEIM_TEST_DEPS` 指向已有的测试依赖目录。
-- PowerShell 执行 `.\scripts\pack.ps1` 可重新构建本地 ZIP。脚本只打包三个文件，不连接远端或改动笔记库。
+```powershell
+# 安装测试依赖（仅首次）
+npm ci
 
-查看 [本地测试记录](verification/本地验证.md)。
+# 构建插件产物到 dist/niflheim/
+npm run build
+
+# 运行全量自动化测试（自动先执行构建）
+npm test
+
+# 一键同步到指定本地 Obsidian 库（仅更新三文件，不触碰 data.json / profile.json）
+node scripts/deploy-local.cjs --vault "D:\_obsidian_vault\Yue_Doc"
+
+# 生成发布 ZIP（dist/Niflheim-<version>.zip）
+pwsh -NoProfile -File .\scripts\pack.ps1
+```

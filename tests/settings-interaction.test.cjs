@@ -144,13 +144,13 @@ test('restore group labels state exact scope without changing reset behavior or 
   const {p, q} = ui(t);
   const colors = q('[data-settings-group="colors"]'), headings = q('[data-settings-group="headings"]');
   assert.equal(colors.querySelector('button').textContent, '恢复本组配色');
-  assert.ok(colors.firstElementChild.textContent.includes('本组恢复石墨白和默认深色，保留标题颜色。'));
+  assert.ok(colors.firstElementChild.textContent.includes('本组恢复石墨白和夜石深色，保留标题颜色。'));
   assert.ok(headings.firstElementChild.textContent.includes('恢复 H1–H6 排版与浅／深色颜色，以及标题装饰。'));
   assert.equal(headings.querySelector('button').textContent, '恢复本组');
   assert.equal(q('[data-settings-group="typography"] button').textContent, '恢复本组');
   p.settings.lightText = '#112233'; p.settings.darkText = '#445566'; p.settings.lightHeading1 = '#778899';
   colors.querySelector('button').click(); await tick();
-  assert.equal(p.settings.lightText, model.initialSettings().lightText); assert.equal(p.settings.darkText, model.DEFAULTS.darkText);
+  assert.equal(p.settings.lightText, model.initialSettings().lightText); assert.equal(p.settings.darkText, model.initialSettings().darkText);
   assert.equal(p.settings.lightHeading1, '#778899');
   q('[data-palette-reset]').click(); await tick(); assert.equal(p.settings.lightHeading1, model.initialSettings().lightHeading1);
 });
@@ -222,6 +222,7 @@ test('delete cancellation returns to its trigger', async t => {
 
 test('focus below sticky navigation uses measured geometry only on focus, including reverse traversal and wrapped nav', t => {
   const {tab, q, document} = ui(t);
+  tab.showPage('typography');
   const nav = q('nav'), host = tab.containerEl, input = q('input[type="number"]'), slider = q('input[type="range"]');
   let navBottom = 83.5, top = 46.48;
   nav.getBoundingClientRect = () => ({top: 0, bottom: navBottom});
@@ -236,4 +237,24 @@ test('focus below sticky navigation uses measured geometry only on focus, includ
   top = 60; slider.focus(); assert.equal(host.scrollTop, 130, 'reverse traversal');
   tab.navButtons.get('typography').focus(); assert.equal(host.scrollTop, 130);
   tab.hide(); input.focus(); assert.equal(host.scrollTop, 130, 'hidden view unbinds');
+});
+
+test('settings header renders plugin version from manifest and exposes focus and preview controls', t => {
+  const {p, tab, q} = ui(t);
+  assert.equal(q('.tp-settings-version'), null);
+  p.manifest = {id: 'niflheim', version: '2.3.0'};
+  tab.display();
+  assert.equal(q('.tp-settings-version')?.textContent, 'v2.3.0');
+  assert.equal(tab.activePage, 'colors');
+  const previewBtn = q('.nf-preview-mode');
+  assert.ok(previewBtn);
+  const before = previewBtn.textContent;
+  previewBtn.click();
+  assert.notEqual(previewBtn.textContent, before);
+  tab.showPage('focus');
+  assert.ok(q('[data-setting-key="focusDefaultParagraph"]'));
+  assert.ok(q('[data-setting-key="focusDefaultTypewriter"]'));
+  assert.ok(q('[data-setting-key="focusDimOpacity"]'));
+  tab.showPage('navigation');
+  assert.ok(q('[data-setting-key="topbarPins"]'));
 });

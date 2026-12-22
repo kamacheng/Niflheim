@@ -5,7 +5,7 @@ function fixture(){
  const {document}=dom.window,observers=[];
  class Observer{constructor(fn){this.fn=fn;this.targets=new Set();observers.push(this);}observe(el){this.targets.add(el);}unobserve(el){this.targets.delete(el);}disconnect(){this.disconnected=true;this.targets.clear();}}
  const ctx={module:{exports:{}},document,ResizeObserver:Observer,MutationObserver:Observer,ThemeSettingsModel:require('../src/settings-model.js'),ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}})};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),ctx);
+ require('./helpers/load-plugin.cjs')(ctx);
  const p=new ctx.module.exports();p.outlines=new Map();return {p,dom,document,observers};
 }
 const css=fs.readFileSync(path.join(__dirname,'../styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');

@@ -100,12 +100,12 @@ test('runtime onload registers commands without shortcut conflicts, toolbar entr
     RecentDocuments:require('../src/recent-documents.js'),createFocusMode:p=>source().createFocusMode(p,f.options),document:f.document,window:f.dom.window,
     requestAnimationFrame:f.dom.window.requestAnimationFrame,cancelAnimationFrame:f.dom.window.cancelAnimationFrame,ResizeObserver:class{observe(){}disconnect(){}},
     require:()=>({Plugin,ItemView:class{},Notice:f.options.Notice,setIcon(){}})};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),context);
-  const p=new context.module.exports();p.manifest={id:'niflheim-companion'};p.app=f.plugin.app;
+  require('./helpers/load-plugin.cjs')(context);
+  const p=new context.module.exports();p.manifest={id:'niflheim'};p.app=f.plugin.app;
   p.app.vault={getName:()=> 'Test',configDir:'.obsidian',adapter:{exists:async()=>false}};f.workspace.onLayoutReady=()=>{};
   await p.onload();assert.ok(p.focusMode);assert.equal(f.recentViewType,'niflheim-recent-documents');assert.ok(p.recentDocuments);
-  assert.equal(p.sharedProfile.file,'.obsidian/plugins/niflheim-companion/profile.json');
-  for(const id of ['toggle-focus-mode','toggle-paragraph-focus','toggle-focus-outline']){
+  assert.equal(p.sharedProfile.file,'.obsidian/plugins/niflheim/profile.json');
+  for(const id of ['toggle-focus-mode','toggle-paragraph-focus','toggle-focus-outline','toggle-focus-typewriter']){
     const command=f.commands.find(c=>c.id===id);assert.ok(command,id);assert.equal(command.hotkeys,undefined);
   }
   p.makeBar();const button=p.bar.querySelector('[data-focus-action="enter"]');assert.ok(button);button.click();assert.equal(p.focusMode.active,true);
@@ -217,10 +217,48 @@ test('entry owns only CSS path and exit restores current scroll, without moving 
   assert.ok(f.document.body.classList.contains('tp-focus-mode'));
   assert.ok(el.classList.contains('tp-focus-leaf'));assert.ok(parent.classList.contains('tp-focus-path'));
   assert.equal(el.parentElement,parent);assert.equal(parent.children.length,2);
-  assert.equal(f.document.querySelectorAll('.tp-focus-controls button').length,3);
+  assert.equal(f.document.querySelectorAll('.tp-focus-controls button').length,4);
+  assert.ok(f.document.querySelector('.tp-focus-hotzone .tp-focus-trigger'));
+  assert.ok(f.document.querySelector('.tp-focus-toast'));
   scroller.scrollTop=640;c.exit();f.flush();
   assert.equal(scroller.scrollTop,640);assert.equal(c.active,false);
-  assert.equal(f.document.querySelectorAll('.tp-focus-path,.tp-focus-leaf,.tp-focus-controls').length,0);
+  assert.equal(f.document.querySelectorAll('.tp-focus-path,.tp-focus-leaf,.tp-focus-controls,.tp-focus-hotzone,.tp-focus-toast').length,0);
   assert.equal(el.parentElement,parent);assert.equal(f.right.collapsed,false);
   c.destroy();assert.equal(f.events.size,0);assert.equal(f.frames.size,0);f.dom.window.close();
+});
+test('Phase 2 focus upgrades: same-group navigation keeps focus, typewriter toggles cleanly, and outline auto-creates/detaches', async () => {
+  const f=fixture(), c=f.create();
+  const siblingEl=f.document.querySelector('.workspace-leaf.sibling');
+  const siblingContent=f.document.createElement('div'); siblingContent.className='workspace-leaf-content';
+  siblingEl.append(siblingContent);
+  const siblingLeaf={containerEl:siblingEl,view:{containerEl:siblingContent,getViewType:()=>'markdown'}};
+  c.enter();
+  assert.equal(c.toggleTypewriter(),true);
+  assert.ok(f.document.body.classList.contains('tp-focus-typewriter'));
+  assert.equal(f.document.querySelector('[data-focus-action="typewriter"]').getAttribute('aria-pressed'),'true');
+  // Switching to another markdown leaf in the same tab group retargets without exiting.
+  f.workspace.setActiveLeaf(siblingLeaf);
+  assert.equal(c.active,true);
+  assert.ok(siblingEl.classList.contains('tp-focus-leaf'));
+  assert.equal(f.leaf.containerEl.classList.contains('tp-focus-leaf'),false);
+  // Auto-create outline when no existing right outline leaf is present, then detach on exit.
+  let detached=0;
+  f.workspace.getLeavesOfType=()=>[];
+  const tempOutline={containerEl:f.document.createElement('div'),view:{getViewType:()=>'outline'},async setViewState(){},detach(){detached++;}};
+  f.right.containerEl.append(tempOutline.containerEl);
+  f.workspace.getRightLeaf=()=>tempOutline;
+  assert.equal(await c.toggleOutline(),true);
+  assert.equal(c.outlineShown,true);
+  c.exit();f.flush();
+  assert.equal(detached,1);
+  assert.equal(c.typewriter,false);
+  assert.equal(f.document.body.classList.contains('tp-focus-typewriter'),false);
+  // Focus default settings auto-enable paragraph focus and typewriter on enter.
+  f.plugin.settings = {focusDefaultParagraph: true, focusDefaultTypewriter: true};
+  f.workspace.activeLeaf = f.leaf;
+  assert.equal(c.enter(),true);
+  assert.equal(c.paragraph,true);
+  assert.equal(c.typewriter,true);
+  c.exit();
+  c.destroy();f.dom.window.close();
 });

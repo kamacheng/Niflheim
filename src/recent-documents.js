@@ -256,6 +256,56 @@ const RecentDocuments = (() => {
         this.contentEl.classList.add('niflheim-recents');
         this.contentEl.replaceChildren();
         this.rows = new Map();
+        this.filterQuery = '';
+        this.filterOpen = false;
+        this.confirmOpen = false;
+        this.filterWrap = doc.createElement('div');
+        this.filterWrap.className = 'niflheim-recent-filter';
+        this.filterWrap.hidden = true;
+        this.filterInput = doc.createElement('input');
+        this.filterInput.type = 'search';
+        this.filterInput.placeholder = '筛选最近文档…';
+        this.filterInput.setAttribute('aria-label', '筛选最近文档');
+        this.filterInput.addEventListener('input', () => {
+          this.filterQuery = this.filterInput.value;
+          if (this.filterQuery) this.filterOpen = true;
+          this.render();
+          this.onToolsChange?.();
+        });
+        this.filterInput.addEventListener('keydown', event => {
+          if (event.key !== 'Escape' || event.isComposing) return;
+          event.preventDefault(); event.stopPropagation();
+          if (this.filterInput.value) {
+            this.filterInput.value = '';
+            this.filterQuery = '';
+            this.render();
+          } else {
+            this.toggleFilter(false);
+            this.onFilterClose?.();
+          }
+        });
+        this.filterWrap.append(this.filterInput);
+
+        this.confirmBox = doc.createElement('div');
+        this.confirmBox.className = 'niflheim-recent-confirm';
+        this.confirmBox.hidden = true;
+        const msg = doc.createElement('span');
+        msg.textContent = '确定清空当前库的最近文档记录？（不删除任何笔记文件）';
+        const actions = doc.createElement('div');
+        actions.className = 'niflheim-recent-confirm-actions';
+        const cancelBtn = doc.createElement('button');
+        cancelBtn.type = 'button'; cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', () => this.toggleClearConfirm(false));
+        const okBtn = doc.createElement('button');
+        okBtn.type = 'button'; okBtn.className = 'mod-cta'; okBtn.textContent = '确认清空';
+        okBtn.addEventListener('click', () => {
+          this.toggleClearConfirm(false);
+          controller.clear();
+          if (!plugin.stopped) new Notice('已清空当前库的最近文档记录。');
+        });
+        actions.append(cancelBtn, okBtn);
+        this.confirmBox.append(msg, actions);
+
         this.list = doc.createElement('ul');
         this.list.className = 'niflheim-recent-list';
         this.list.setAttribute('aria-label', '最近打开的文档，最新在前');
@@ -263,7 +313,7 @@ const RecentDocuments = (() => {
         this.empty.className = 'niflheim-recent-empty';
         this.empty.tabIndex = -1;
         this.empty.textContent = '打开文档后会显示在这里';
-        this.contentEl.append(this.list, this.empty);
+        this.contentEl.append(this.filterWrap, this.confirmBox, this.list, this.empty);
         this.list.addEventListener('keydown', event => {
           if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
           const buttons = [...this.list.querySelectorAll('button')], index = buttons.indexOf(doc.activeElement);
@@ -284,10 +334,33 @@ const RecentDocuments = (() => {
         this.tabHeader?.addEventListener('keydown', this.onTabActivate, true);
         views.add(this); this.refreshSnapshot();
       }
+      toggleFilter(force) {
+        if (!this.filterWrap || plugin.stopped) return false;
+        const next = typeof force === 'boolean' ? force : !this.filterOpen;
+        this.filterOpen = next || !!this.filterQuery;
+        this.filterWrap.hidden = !this.filterOpen;
+        if (this.filterOpen) this.filterInput?.focus();
+        this.onToolsChange?.();
+        return this.filterOpen;
+      }
+      toggleClearConfirm(force) {
+        if (!this.confirmBox || plugin.stopped) return false;
+        const next = typeof force === 'boolean' ? force : !this.confirmOpen;
+        this.confirmOpen = next && (controller.paths.length > 0 || (this.paths?.length || 0) > 0);
+        this.confirmBox.hidden = !this.confirmOpen;
+        if (this.confirmOpen) this.confirmBox.querySelector('button')?.focus();
+        this.onToolsChange?.();
+        return this.confirmOpen;
+      }
       refreshSnapshot() {
         this.paths = [...controller.paths];
         this.times = {...controller.times};
+        if (!this.paths.length && this.confirmOpen) {
+          this.confirmOpen = false;
+          if (this.confirmBox) this.confirmBox.hidden = true;
+        }
         this.render();
+        this.onToolsChange?.();
       }
       updateCurrent() {
         for (const [path, row] of this.rows || []) {
@@ -301,7 +374,12 @@ const RecentDocuments = (() => {
         const doc = this.contentEl.ownerDocument;
         const focused = this.list.contains(doc.activeElement) ? doc.activeElement : null;
         const focusedIndex = [...this.list.querySelectorAll('button')].indexOf(focused);
-        const files = this.paths.map(resolve).filter(file => file?.extension?.toLowerCase() === 'md');
+        const allFiles = this.paths.map(resolve).filter(file => file?.extension?.toLowerCase() === 'md');
+        const terms = (this.filterQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const files = terms.length ? allFiles.filter(file => {
+          const text = `${file.basename} ${file.path}`.toLowerCase();
+          return terms.every(term => text.includes(term));
+        }) : allFiles;
         const counts = new Map();
         for (const file of files) counts.set(file.basename, (counts.get(file.basename) || 0) + 1);
         for (const [path, row] of this.rows) if (!files.some(file => file.path === path)) { row.remove(); this.rows.delete(path); }
@@ -337,6 +415,7 @@ const RecentDocuments = (() => {
           detail.hidden = !detail.textContent;
           if (this.list.children[index] !== row) this.list.insertBefore(row, this.list.children[index] || null);
         });
+        this.empty.textContent = allFiles.length && terms.length ? '没有匹配的最近文档' : '打开文档后会显示在这里';
         this.empty.hidden = files.length !== 0;
         this.updateCurrent();
         if (focused && doc.activeElement === doc.body) {
@@ -348,7 +427,9 @@ const RecentDocuments = (() => {
       async onClose() {
         this.tabHeader?.removeEventListener('click', this.onTabActivate, true);
         this.tabHeader?.removeEventListener('keydown', this.onTabActivate, true);
+        this.onToolsChange = null; this.onFilterClose = null;
         views.delete(this); this.rows?.clear(); this.contentEl.replaceChildren(); this.list = null;
+        this.filterWrap = null; this.filterInput = null; this.confirmBox = null;
       }
     }
     plugin.registerView(TYPE, leaf => new RecentView(leaf));

@@ -87,7 +87,7 @@ test('最近列表打开已有标签而不重复创建，新文档走原生打�
 function runtime(overrides={}){
  const vm=require('node:vm'),context={module:{exports:{}},ThemeSettingsModel:require('../src/settings-model.js'),ToolbarModel:require('../src/toolbar-model.js'),RecentDocuments:model(),createPersonalSettings:()=>class{},require:()=>({Plugin:class{},PluginSettingTab:class{}})};
  Object.assign(context,overrides);
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),context);return context.module.exports;
+ return require('./helpers/load-plugin.cjs')(context);
 }
 test('插件设置和主题方案不携带最近记录，置顶工具保留',()=>{
  const P=runtime(),p=new P();p.recentDocuments={paths:['A/note.md'],times:{'A/note.md':12345}};
@@ -166,7 +166,7 @@ test('插件载入、访问、保存外观与卸载分别只写入对应文件',
    createFocusMode:()=>({destroy(){}}),cancelAnimationFrame:()=>{}
  });
  const prefs={lineHeight:1.9,toolbarPrefs:{pinned:['x']}};
- const p=Object.assign(new P(),{app,manifest:{id:'niflheim-companion'},registerView(){},registerEvent(){},addCommand(){},addSettingTab(){},
+ const p=Object.assign(new P(),{app,manifest:{id:'niflheim'},registerView(){},registerEvent(){},addCommand(){},addSettingTab(){},
    loadData:async()=>({...prefs,recentDocuments:['current.md']}),saveData:store.plugin.saveData,
    sync(){},applySettings(){},teardown(){}});
  await p.onload();assert.deepEqual(settings,[prefs]);assert.deepEqual(store.read().recentDocuments,['current.md']);
@@ -180,10 +180,24 @@ test('插件载入、访问、保存外观与卸载分别只写入对应文件',
  app.workspace.emit('file-open',f.files.get('current.md'));assert.equal(store.read().recentDocuments[0],'B/note.md');
  assert.deepEqual(store.notices,[]);f.dom.window.close();
 });
-test('最近页不添加多余的面板管理按钮',()=>{
- const P=runtime(),p=new P(),host={};p.pickers=new Map([[host,null]]);p.panelTools=new Map();
+test('最近页不添加多余的面板管理按钮，真视图挂载紧凑筛选、刷新与清空工具',async()=>{
+ const P=runtime(),p=new P(),host={};p.sidebarHosts=new Set([host]);p.panelTools=new Map();
  p.activePanel=()=>({getViewType:()=>model().TYPE});
  assert.doesNotThrow(()=>p.syncPanelTools());assert.equal(p.panelTools.size,0);
+ const f=fixture(['A/note.md','B/note.md']);f.c.start();
+ const leaf=await f.c.ensureView(false),view=leaf.view;
+ assert.equal(view.filterWrap.hidden,true);
+ view.toggleFilter(true);assert.equal(view.filterWrap.hidden,false);
+ view.filterInput.value='B/note';view.filterInput.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+ assert.deepEqual([...view.list.querySelectorAll('button')].map(b=>b.dataset.path),['B/note.md']);
+ view.filterInput.value='missing';view.filterInput.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+ assert.equal(view.empty.hidden,false);assert.match(view.empty.textContent,/没有匹配/);
+ view.filterInput.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ assert.equal(view.filterInput.value,'');assert.equal(view.list.querySelectorAll('button').length,2);
+ view.toggleClearConfirm(true);assert.equal(view.confirmBox.hidden,false);
+ view.confirmBox.querySelector('.mod-cta').click();
+ assert.equal(f.c.paths.length,0);assert.equal(view.confirmBox.hidden,true);
+ f.dom.window.close();
 });
 test('空记录显示空态，首次创建并发不重复，显式打开才切换页签',async()=>{
  const f=fixture([]);f.c.start();const [a,b]=await Promise.all([f.c.ensureView(false),f.c.ensureView(false)]);

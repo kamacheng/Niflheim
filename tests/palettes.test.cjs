@@ -22,14 +22,15 @@ function uiFixture(){
   return {p,tab,dom,document,q,all,change,tick,notices};
 }
 
-test('built-in palettes live only at the top of the colors page',()=>{
+test('built-in palettes and live preview live at the top of the default colors page',()=>{
   const {p,tab,dom,q}=uiFixture();tab.display();
-  assert.equal(tab.activePage,'typography');
-  const section=q('.tp-palette-section'),colors=tab.panels.get('colors');
+  assert.equal(tab.activePage,'colors');
+  const preview=q('.nf-settings-preview'),section=q('.tp-palette-section'),colors=tab.panels.get('colors');
+  assert.equal(preview.parentElement,colors);
+  assert.equal(colors.firstElementChild,preview);
   assert.equal(section.parentElement,colors);
-  assert.equal(colors.firstElementChild,section);
   assert.ok(q('.tp-settings-nav').compareDocumentPosition(colors)&dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
-  for(const page of ['typography','headings','colors','navigation','presets']){
+  for(const page of ['colors','typography','navigation','focus','presets']){
     tab.showPage(page);
     assert.equal(section.closest('[hidden]')===null,page==='colors');
   }
@@ -40,9 +41,9 @@ test('built-in palettes live only at the top of the colors page',()=>{
 test('standalone colors work on default and third-party themes without inserting style tags; unload removes overrides',async()=>{
   const dom=new JSDOM('<body class="theme-dark tp-toolbar-enabled"></body>'),document=dom.window.document;
   const context={module:{exports:{}},ThemeSettingsModel:model,ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}}),document,window:dom.window,cancelAnimationFrame(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),context);
+  require('./helpers/load-plugin.cjs')(context);
   const p=new context.module.exports();
-  Object.assign(p,{settings:{...model.DEFAULTS},presets:[],toolbarPrefs:{},stopped:false,activeEvents:[],fileReveals:new Map(),panelTools:new Map(),outlines:new Map(),pickers:new Map(),app:{customCss:{theme:'Other'},workspace:{trigger(){},offref(){}}},saveData:async()=>{}});
+  Object.assign(p,{settings:{...model.DEFAULTS},presets:[],toolbarPrefs:{},stopped:false,activeEvents:[],fileReveals:new Map(),panelTools:new Map(),outlines:new Map(),sidebarHosts:new Set(),app:{customCss:{theme:'Other'},workspace:{trigger(){},offref(){}}},saveData:async()=>{}});
   document.body.style.setProperty('--external-color','#abc');
   const value=()=>document.body.style.getPropertyValue('--nf-lightBackground');
   await p.applyColorPalette('rose-ash');assert.equal(value(),'#faf3f3');
@@ -92,21 +93,31 @@ test('stopped and hidden color reset controls cannot change settings',async()=>{
   dom.window.close();
 });
 
-test('settings top color cards apply, synchronize fields and selection, and restore graphite white without writes at opening',async()=>{
+test('settings top color cards apply, synchronize fields and selection, and restore graphite white and night slate without writes at opening',async()=>{
   const {p,tab,dom,q,all,change,tick}=uiFixture();
   tab.display();tab.showPage('colors');
-  assert.equal(all('button[data-palette-id]').length,8);
+  assert.equal(all('button[data-palette-id][data-palette-mode="light"]').length,8);
+  assert.equal(all('button[data-palette-id][data-palette-mode="dark"]').length,4);
   assert.equal(p.saves,0);
   assert.ok(q('.tp-settings-nav').compareDocumentPosition(q('.tp-palette-grid')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.equal(all('[data-palette-id][aria-pressed="true"]').length,0);
   assert.match(q('.tp-palette-status').textContent,/基础配色/);
-  assert.equal(all('.tp-palette-swatch').length,24);
+  assert.equal(all('.tp-palette-swatch').length,36);
   const card=q('[data-palette-id="rose-ash"]');card.click();
   assert.equal(model.colorPaletteId(p.settings),'rose-ash');
   assert.equal(card.getAttribute('aria-pressed'),'true');
   assert.match(card.textContent,/✓/);
   for(const field of model.fields.filter(f=>f.mode==='light'))assert.equal(q(`[data-setting-key="${field.key}"] .tp-settings-hex`).value,p.settings[field.key]);
   await tick();assert.equal(p.saves,1);
+  // Dark palette selection updates only dark fields and preserves light palette.
+  const darkCard=q('[data-palette-id="ink-pine"]');darkCard.click();
+  assert.equal(model.darkPaletteId(p.settings),'ink-pine');
+  assert.equal(model.colorPaletteId(p.settings),'rose-ash');
+  assert.equal(darkCard.getAttribute('aria-pressed'),'true');
+  await tick();
+  q('[data-dark-palette-reset]').click();await tick();
+  assert.equal(model.darkPaletteId(p.settings),'night-slate');
+  assert.equal(model.colorPaletteId(p.settings),'rose-ash');
   change(q('[data-setting-key="lightHeading2"] .tp-settings-hex'),'#123456');await tick();
   assert.match(q('.tp-palette-status').textContent,/自定义/);assert.equal(card.getAttribute('aria-pressed'),'false');
   card.click();await tick();
@@ -178,7 +189,7 @@ test('runtime palette actions preserve unrelated data, serialize rapid changes, 
   const {p}=fixture();
   assert.equal(typeof p.applyColorPalette,'function');
   p.settings.darkText='#abcdef';p.settings.contentWidth=1080;
-  p.toolbarPrefs={pinned:['app:open-settings'],nativeSides:[]};
+  p.toolbarPrefs={pinned:['app:open-settings']};
   p.presets=model.normalizePresets([{id:'legacy',name:'旧方案',settings:{lineHeight:2}}]);
   const before=plain(p.settings),presets=plain(p.presets),toolbar=plain(p.toolbarPrefs),writes=[];
   let release;
@@ -209,24 +220,36 @@ test('runtime palette actions preserve unrelated data, serialize rapid changes, 
   assert.deepEqual(plain(p.settings),stable);assert.equal(writes.length,count);
 });
 
-test('light palette CSS covers surfaces, quote, table, nav and headings without geometry or dark leakage',()=>{
+test('light and dark palette CSS cover surfaces, code, quote, table, nav and headings while yielding snippet link vars',()=>{
   assert.equal(activeRules(model.DEFAULTS),'');
   const css=activeRules(model.applyColorPalette({},'rose-ash'));
   for(const [value,tokens] of [
     ['#faf3f3',['background-primary','background-primary-alt','background-secondary','background-secondary-alt','titlebar-background','titlebar-background-focused','ribbon-background','table-background']],
     ['#47383d',['text-normal','tp-quote-text','blockquote-color','table-text-color','table-header-color']],
-    ['#7b616a',['text-muted','text-faint','tp-nav-text']],
-    ['#915167',['text-accent','link-color','link-external-color','link-external-color-hover','external-link','internal-link','tp-nav-current','tp-nav-hover','tp-quote-border','blockquote-border-color','nav-item-color-active','nav-item-color-hover','nav-item-color-selected']],
-    ['#f2e4e8',['tp-quote-bg','blockquote-background-color','table-header-background','table-header-background-hover','table-row-background-hover','nav-item-background-active','nav-item-background-hover']],
+    ['#7b616a',['text-muted','tp-nav-text']],
+    ['color-mix(in srgb, #7b616a 68%, var(--background-primary))',['text-faint']],
+    ['#915167',['text-accent','link-color','link-external-color','link-external-color-hover','tp-nav-current','tp-nav-hover','tp-quote-border','blockquote-border-color','nav-item-color-active','nav-item-color-hover','nav-item-color-selected']],
+    ['#f2e4e8',['tp-quote-bg','blockquote-background-color','code-background','table-header-background','table-header-background-hover','table-row-background-hover','nav-item-background-active','nav-item-background-hover']],
     ['#e7d6dd',['tp-nav-rail','background-modifier-border','background-modifier-border-hover','background-modifier-border-focus','table-border-color']]
   ])for(const token of tokens)assert.ok(css.includes('--'+token+': '+value),token);
+  assert.doesNotMatch(css,/--(internal|external)-link:/);
   for(let i=1;i<=6;i++)assert.ok(css.includes('--tp-h'+i+': '));
   assert.match(css,/^body\.tp-toolbar-enabled\.theme-light\.nf-\w+ \{/);
   assert.doesNotMatch(css,/theme-dark|padding|margin|width|height|font-size|text-error|text-warning|color-red/);
   const partial=activeRules({lightText:'#123456'});
   assert.doesNotMatch(partial,/background|border/);
-  const dark=activeRules({darkText:'#123456'});
-  assert.doesNotMatch(dark,/theme-light|tp-quote|table-/);
+  const dark=activeRules(model.applyDarkPalette({},'night-slate'));
+  assert.doesNotMatch(dark,/theme-light/);
+  assert.ok(dark.includes('--background-primary: #1c1e20'));
+  assert.ok(dark.includes('--code-background: #24282b'));
+  assert.ok(dark.includes('--tp-nav-rail: #33393e'));
+  assert.ok(dark.includes('--text-faint: color-mix(in srgb, #92999e 68%, var(--background-primary))'));
+  assert.equal(model.BUILTIN_DARK_PALETTES.length,4);
+  for (const p of model.BUILTIN_DARK_PALETTES) {
+    const applied=model.applyDarkPalette({lightBackground:'#faf9f5'},p.id);
+    assert.equal(model.darkPaletteId(applied),p.id);
+    assert.equal(applied.lightBackground,'#faf9f5');
+  }
 });
 
 test('eight built-in light palettes apply exact colors and reset only light colors', () => {

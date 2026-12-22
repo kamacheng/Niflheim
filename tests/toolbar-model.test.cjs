@@ -168,16 +168,16 @@ test('search during a pending failed save does not leave pin buttons disabled', 
   assert.notEqual(h.elements('tp-launcher-pin')[0].disabled, true);
 });
 
-test('preferences reject invalid shapes and IDs, cap unique IDs at 30, and copy arrays', () => {
+test('preferences reject invalid shapes and IDs, strip legacy nativeSides, cap unique IDs at 30, and copy arrays', () => {
   for (const value of [null, undefined, [], 42, 'bad', true, {pinned: {}, nativeSides: 'left'}]) {
-    assert.deepEqual(model.normalizePrefs(value), {pinned: [], nativeSides: []});
+    assert.deepEqual(model.normalizePrefs(value), {pinned: []});
   }
-  const input = {pinned: [null, 42, {}, '', '  ', 'x'.repeat(513), ...Array.from({length: 40}, (_, i) => `id-${i}`)], nativeSides: [null, 'LEFT', 'left']};
+  const input = {pinned: [null, 42, {}, '', '  ', 'x'.repeat(513), ...Array.from({length: 40}, (_, i) => `id-${i}`)], nativeSides: ['left', 'right']};
   const result = model.normalizePrefs(input);
   assert.equal(result.pinned.length, 30);
   assert.equal(result.pinned[0], 'id-0');
   assert.equal(result.pinned[29], 'id-29');
-  assert.deepEqual(result.nativeSides, ['left']);
+  assert.equal(Object.hasOwn(result, 'nativeSides'), false);
   assert.notEqual(result.pinned, input.pinned);
   assert.equal(input.pinned.length, 46);
 });
@@ -202,9 +202,31 @@ test('filter matches every case-insensitive term across label/detail and stably 
   assert.equal(model.filterActions(actions, '', [])[0], actions[0]);
 });
 
-test('normalizes stored preferences without duplicates or unsupported sides', () => {
+test('normalizes stored preferences without duplicates or legacy fields', () => {
   assert.equal(typeof model.normalizePrefs, 'function');
   assert.deepEqual(model.normalizePrefs({pinned: ['a', 'a', 'b'], nativeSides: ['right', 'bad', 'left', 'right']}), {
-    pinned: ['a', 'b'], nativeSides: ['right', 'left']
+    pinned: ['a', 'b']
   });
+});
+
+test('formats hotkeys for Windows and macOS and renders launcher icons, shortcuts and pinned sections', () => {
+  assert.equal(model.formatHotkey({modifiers: ['Mod', 'Shift'], key: 'g'}, false), 'Ctrl+Shift+G');
+  assert.equal(model.formatHotkey({modifiers: ['Mod', 'Shift'], key: 'g'}, true), '⌘⇧G');
+  assert.equal(model.formatHotkey({modifiers: ['Alt'], key: ' '}, false), 'Alt+Space');
+  assert.equal(model.formatHotkey(null), '');
+  const h = harness();
+  h.setItems([
+    {id: 'a', label: 'Git 差异', detail: 'Diff', icon: 'file-diff', shortcut: 'Alt+D', run() {}},
+    {id: 'b', label: '关系图谱', detail: '', icon: 'git-fork', shortcut: 'Ctrl+G', run() {}}
+  ]);
+  h.plugin.toolbarPrefs.pinned = ['a'];
+  h.modal.open();
+  assert.equal(h.elements('tp-launcher-section').length, 2);
+  assert.equal(h.elements('tp-launcher-icon').length, 2);
+  assert.equal(h.elements('tp-launcher-icon')[0].icon, 'file-diff');
+  assert.equal(h.elements('tp-launcher-kbd')[0].textContent, 'Alt+D');
+  const input = h.elements('tp-launcher-search')[0];
+  input.value = 'ctrl+g'; input.emit('input');
+  assert.equal(h.elements('tp-launcher-row').length, 1);
+  assert.match(h.elements('tp-launcher-action')[0].textContent, /关系图谱/);
 });

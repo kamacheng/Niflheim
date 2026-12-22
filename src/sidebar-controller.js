@@ -1,0 +1,218 @@
+/* Sidebar orchestration: pane headers, compact navigation tools, fades, auto-reveal and image click editors. */
+const SidebarController = (() => {
+  function syncSidebarHeaders(plugin) {
+    const hosts = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-tab-header-container'));
+    for (const host of plugin.sidebarHosts) if (!hosts.has(host)) {
+      if (plugin.menuHost === host) plugin.closeMenu();
+      host.classList.remove('tp-pane-header');
+      plugin.sidebarHosts.delete(host);
+    }
+    for (const host of hosts) {
+      host.classList.add('tp-pane-header');
+      plugin.sidebarHosts.add(host);
+    }
+  }
+
+  function syncFlatPanelTools(plugin, record, setIcon) {
+    if (!plugin.currentPanel(record)) return;
+    const actions = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')];
+    const roles = record.view.getViewType() === 'file-explorer'
+      ? [['create','.lucide-edit,.lucide-file-plus'],['folder','.lucide-folder-plus'],['filter'],['sort','.lucide-sort-asc,.lucide-sort-desc'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']]
+      : [['filter'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']];
+    const ordered = [];
+    for (const [role, selector] of roles) {
+      if (role === 'filter') { if (record.filterButton) ordered.push(record.filterButton); continue; }
+      const previous = record.proxies.get(role);
+      const native = actions.find(button => button !== record.view.autoRevealButtonEl && button !== record.view.followCursorButtonEl && button.querySelector(selector));
+      if (previous && previous.native !== native) { previous.button.remove(); record.proxies.delete(role); }
+      if (!native) continue;
+      let proxy = record.proxies.get(role);
+      if (!proxy) {
+        const button = plugin.button(record.tools, '', '', event => {
+          // Do not let the initiating proxy click dismiss the native popup it opens.
+          event.stopPropagation?.();
+          if (!plugin.currentPanel(record) || record.proxies.get(role)?.button !== button || !record.tools.contains(button) || !record.view.containerEl.querySelector('.nav-header')?.contains(native) || native.disabled || native.getAttribute('aria-disabled') === 'true') return;
+          const rect = button.getBoundingClientRect();
+          const click = new native.ownerDocument.defaultView.MouseEvent('click', {bubbles:true,clientX:rect.left,clientY:rect.bottom});
+          // Native sort binds menu lifetime to currentTarget; the hidden source would close it after 500ms.
+          if (role === 'sort') Object.defineProperty(click, 'currentTarget', {value:button});
+          native.dispatchEvent(click);
+          plugin.schedule();
+        });
+        proxy = {native,button}; record.proxies.set(role,proxy); record[role + 'Button'] = button;
+      }
+      const label = native.getAttribute('aria-label') || native.title || '';
+      const icon = native.querySelector('svg')?.getAttribute('class')?.match(/lucide-([\w-]+)/)?.[1];
+      if (proxy.button.getAttribute('aria-label') !== label) { proxy.button.setAttribute('aria-label',label); proxy.button.title = label; }
+      if (proxy.icon !== icon) { proxy.button.textContent = ''; if (icon) setIcon(proxy.button,icon); proxy.icon = icon; }
+      const pressed = native.getAttribute('aria-pressed');
+      if (pressed === null) proxy.button.removeAttribute('aria-pressed');
+      else if (proxy.button.getAttribute('aria-pressed') !== pressed) proxy.button.setAttribute('aria-pressed',pressed);
+      proxy.button.disabled = !!native.disabled || native.getAttribute('aria-disabled') === 'true';
+      ordered.push(proxy.button);
+    }
+    // Native state refreshes must not detach the keyboard-focused button.
+    ordered.forEach((button,index) => {
+      if (record.tools.children[index] !== button) record.tools.insertBefore(button,record.tools.children[index] || null);
+    });
+  }
+
+  function updateFileFilter(record) {
+    if (!record.input) return;
+    const active = !!record.input.value;
+    record.view.containerEl.classList.toggle('tp-filter-open', record.open || active);
+    record.filterButton?.setAttribute('aria-pressed', String(record.open || active));
+  }
+
+  function toggleFileFilter(plugin, record) {
+    if (!plugin.currentPanel(record) || !record.input || record.view.search?.searchComponent?.inputEl !== record.input || !record.view.containerEl.contains(record.input)) return;
+    record.open = !!record.input.value || !record.open;
+    updateFileFilter(record);
+    if (record.open) { record.view.search.show(); record.input.focus(); }
+  }
+
+  function syncPanelTools(plugin, setIcon) {
+    for (const [host, record] of plugin.panelTools) if (!plugin.sidebarHosts.has(host) || record.view !== plugin.activePanel(host)) {
+      if (plugin.menuHost === host) plugin.closeMenu();
+      record.dispose(); plugin.panelTools.delete(host);
+    }
+    for (const host of plugin.sidebarHosts) {
+      const view = plugin.activePanel(host); if (!view) continue;
+      const type = view.getViewType(), compact = type === 'file-explorer' || type === 'outline';
+      const recents = type === 'niflheim-recent-documents' && typeof view.toggleFilter === 'function';
+      if (!compact && !recents) continue;
+      let record = plugin.panelTools.get(host);
+      if (!record) {
+        if (recents) {
+          record = {host, view, compact: false, recents: true, cleanups: []};
+          record.tools = host.ownerDocument.createElement('div'); record.tools.className = 'tp-panel-tools'; host.append(record.tools);
+          const syncButtons = () => {
+            if (!plugin.currentPanel(record)) return;
+            record.filterButton?.setAttribute('aria-pressed', String(Boolean(view.filterOpen || view.filterQuery)));
+            record.clearButton?.setAttribute('aria-pressed', String(Boolean(view.confirmOpen)));
+          };
+          record.filterButton = plugin.button(record.tools, '筛选最近文档', 'list-filter', () => { if (plugin.currentPanel(record)) view.toggleFilter(); });
+          record.refreshButton = plugin.button(record.tools, '刷新最近文档', 'refresh-cw', () => { if (plugin.currentPanel(record)) view.refreshSnapshot?.(); });
+          record.clearButton = plugin.button(record.tools, '清空最近文档', 'trash-2', () => { if (plugin.currentPanel(record)) view.toggleClearConfirm?.(); });
+          view.onToolsChange = syncButtons;
+          view.onFilterClose = () => { if (plugin.currentPanel(record)) record.filterButton?.focus(); };
+          record.dispose = () => { record.disposed = true; if (view.onToolsChange === syncButtons) view.onToolsChange = null; view.onFilterClose = null; record.tools?.remove(); };
+          plugin.panelTools.set(host, record);
+          syncButtons();
+          continue;
+        }
+        record = {host, view, compact: true, open:false, cleanups:[], proxies:new Map()};
+        record.dispose = () => { record.disposed = true; for (const cleanup of record.cleanups) cleanup(); record.tools?.remove(); view.containerEl.classList.remove('tp-compact-navigation','tp-filter-open'); };
+        view.containerEl.classList.add('tp-compact-navigation');
+        const input = view.search?.searchComponent?.inputEl;
+        if (input) {
+          record.input = input; record.open = !!input.value;
+          const original = {placeholder:input.getAttribute('placeholder'), label:input.getAttribute('aria-label')};
+          const label = type === 'file-explorer' ? '筛选文件列表' : '筛选大纲';
+          input.setAttribute('placeholder',label + '…'); input.setAttribute('aria-label',label);
+          const currentInput = () => plugin.currentPanel(record) && view.search?.searchComponent?.inputEl === input && view.containerEl.contains(input);
+          const change = () => { if (!currentInput()) return; if (input.value) record.open = true; plugin.schedule(); };
+          const key = e => { if (!currentInput() || e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); e.stopPropagation(); if (input.value) { input.value = ''; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true})); } else { record.open = false; updateFileFilter(record); record.filterButton?.focus(); } };
+          input.addEventListener('input',change); input.addEventListener('change',change); input.addEventListener('keydown',key,true);
+          record.cleanups.push(() => { input.removeEventListener('input',change); input.removeEventListener('change',change); input.removeEventListener('keydown',key,true); for (const [attr,value] of [['placeholder',original.placeholder],['aria-label',original.label]]) { if (value === null) input.removeAttribute(attr); else input.setAttribute(attr,value); } });
+          const clear = view.search.searchComponent.clearButtonEl;
+          if (clear) {
+            const role = clear.getAttribute('role'), tab = clear.getAttribute('tabindex');
+            const keyClear = e => { if (currentInput() && view.search.searchComponent.clearButtonEl === clear && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); clear.click(); input.focus(); } };
+            clear.setAttribute('role','button'); clear.tabIndex = 0; clear.addEventListener('keydown',keyClear);
+            record.cleanups.push(() => { clear.removeEventListener('keydown',keyClear); for (const [attr,value] of [['role',role],['tabindex',tab]]) { if (value === null) clear.removeAttribute(attr); else clear.setAttribute(attr,value); } });
+          }
+        }
+
+        const nativeHeader = view.containerEl.querySelector('.nav-header');
+        if (nativeHeader) {
+          const observer = new nativeHeader.ownerDocument.defaultView.MutationObserver(() => {
+            if (!plugin.currentPanel(record)) return;
+            syncFlatPanelTools(plugin, record, setIcon);
+            if (!record.disposed && plugin.menuHost === host && plugin.menuIsCurrent && !plugin.menuIsCurrent()) plugin.closeMenu();
+          });
+          observer.observe(nativeHeader, {subtree:true, childList:true, attributes:true, attributeFilter:['class','aria-pressed','aria-label','title','disabled','aria-disabled']});
+          record.cleanups.push(() => observer.disconnect());
+        }
+        plugin.panelTools.set(host, record);
+        record.tools = host.ownerDocument.createElement('div'); record.tools.className = 'tp-panel-tools'; host.append(record.tools);
+        if (record.input) record.filterButton = plugin.button(record.tools, type === 'outline' ? '筛选大纲' : '筛选文件列表', 'list-filter', () => {
+          if (plugin.currentPanel(record) && view.containerEl.contains(record.input)) toggleFileFilter(plugin, record);
+        });
+      }
+      if (record.compact) {
+        syncFlatPanelTools(plugin, record, setIcon);
+        updateFileFilter(record);
+      }
+    }
+    if (plugin.menu && plugin.menuIsCurrent && !plugin.menuIsCurrent()) plugin.closeMenu();
+  }
+
+  function syncImageEditors(plugin, editEmbeddedImage) {
+    const current = new Set(plugin.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.containerEl));
+    for (const el of plugin.imageEditors || []) if (!current.has(el)) el.removeEventListener('click', editEmbeddedImage, true);
+    for (const el of current) if (!plugin.imageEditors?.has(el)) el.addEventListener('click', editEmbeddedImage, true);
+    plugin.imageEditors = current;
+  }
+
+  function syncFileReveals(plugin, centerAutoReveal) {
+    const current = new Set(plugin.app.workspace.getLeavesOfType('file-explorer').map(leaf => leaf.view));
+    for (const [view, dispose] of plugin.fileReveals) if (!current.has(view)) { dispose(); plugin.fileReveals.delete(view); }
+    for (const view of current) {
+      if (plugin.fileReveals.has(view) || typeof view.revealActiveFile !== 'function' || typeof view.tree?.infinityScroll?.scrollIntoView !== 'function') continue;
+      plugin.fileReveals.set(view, centerAutoReveal(view, () => !plugin.stopped));
+      if (view.autoRevealFile) view.revealActiveFile();
+    }
+  }
+
+  function syncNavigationFades(plugin, fadeState) {
+    const current = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content:is([data-type="outline"],[data-type="niflheim-recent-documents"]) > .view-content, .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="file-explorer"] > .nav-files-container'));
+    for (const [el, record] of plugin.outlines) if (!current.has(el)) { record.dispose(); plugin.outlines.delete(el); }
+    for (const el of current) {
+      if (!plugin.outlines.has(el)) {
+        let child = null;
+        const update = () => {
+          if (!el.isConnected) return;
+          if (child !== el.firstElementChild) {
+            if (child) observer.unobserve(child);
+            child = el.firstElementChild;
+            if (child) observer.observe(child);
+          }
+          const state = fadeState(el.scrollTop, el.scrollHeight, el.clientHeight);
+          for (const [name, value] of [['--tp-fade-top', state.top ? '0' : '1'], ['--tp-fade-bottom', state.bottom ? '0' : '1']]) {
+            if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
+          }
+        };
+        const observer = new ResizeObserver(update);
+        observer.observe(el);
+        const mutation = new MutationObserver(update);
+        mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+        el.addEventListener('scroll', update, { passive: true });
+        plugin.outlines.set(el, { update, dispose() {
+          observer.disconnect(); mutation.disconnect(); el.removeEventListener('scroll', update);
+          el.style.removeProperty('--tp-fade-top'); el.style.removeProperty('--tp-fade-bottom');
+        } });
+      }
+      plugin.outlines.get(el).update();
+    }
+  }
+
+  function disposeSidebar(plugin, editEmbeddedImage) {
+    for (const el of plugin.imageEditors || []) el.removeEventListener('click', editEmbeddedImage, true);
+    plugin.imageEditors = null;
+    for (const dispose of plugin.fileReveals.values()) dispose();
+    plugin.fileReveals.clear();
+    for (const record of plugin.panelTools.values()) record.dispose();
+    plugin.panelTools.clear();
+    for (const record of plugin.outlines.values()) record.dispose();
+    plugin.outlines.clear();
+    for (const host of plugin.sidebarHosts) host.classList.remove('tp-pane-header');
+    plugin.sidebarHosts.clear();
+  }
+
+  return {
+    syncSidebarHeaders, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
+    syncImageEditors, syncFileReveals, syncNavigationFades, disposeSidebar
+  };
+})();
+module.exports = SidebarController;

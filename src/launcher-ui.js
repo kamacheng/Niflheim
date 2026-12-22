@@ -42,7 +42,7 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
       this.contentEl.replaceChildren();
       this.search = this.element('input', 'tp-launcher-search');
       this.search.type = 'search';
-      this.search.placeholder = '搜索功能或命令…';
+      this.search.placeholder = '搜索功能、命令或快捷键…';
       this.search.setAttribute('aria-label', '搜索功能');
       this.list = this.element('div', 'tp-launcher-list');
       this.list.classList.add('nf-launcher-scroll');
@@ -70,28 +70,48 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
       this.clearListeners(this.rowListeners);
       this.list.replaceChildren();
       const pinned = model.normalizePrefs(this.plugin.toolbarPrefs).pinned;
+      const pinnedSet = new Set(pinned);
       this.filtered = model.filterActions(this.items, this.search.value, pinned);
+      const pinnedItems = this.filtered.filter(item => pinnedSet.has(item.id));
+      const otherItems = this.filtered.filter(item => !pinnedSet.has(item.id));
+      const showSections = pinnedItems.length > 0 && otherItems.length > 0;
       this.rows = [];
-      for (const item of this.filtered) {
-        const row = this.element('div', 'tp-launcher-row');
-        const action = this.element('button', 'tp-launcher-action', item.label);
-        action.type = 'button';
-        if (item.detail) action.append(this.element('span', 'tp-launcher-detail', item.detail));
-        const pin = this.element('button', 'tp-launcher-pin');
-        setIcon(pin, 'pin');
-        pin.title = pinned.includes(item.id) ? '取消置顶' : '置顶';
-        pin.type = 'button';
-        pin.setAttribute('aria-label', `${pinned.includes(item.id) ? '取消置顶' : '置顶'}：${item.label}`);
-        pin.setAttribute('aria-pressed', String(pinned.includes(item.id)));
-        // Pending operations are guarded in their handlers, not rendered into
-        // disabled state: searches may rebuild these nodes before a rejection.
-        action.disabled = typeof item.run !== 'function';
-        this.listen(action, 'click', () => { void this.execute(item); }, true);
-        this.listen(pin, 'click', () => { void this.togglePin(item); }, true);
-        row.append(action, pin);
-        this.list.append(row);
-        this.rows.push(row);
-      }
+      const appendGroup = (title, group) => {
+        if (!group.length) return;
+        if (showSections) {
+          const section = this.element('div', 'tp-launcher-section');
+          section.append(this.element('span', undefined, title), this.element('span', 'tp-launcher-count', String(group.length)));
+          this.list.append(section);
+        }
+        for (const item of group) {
+          const row = this.element('div', 'tp-launcher-row');
+          const action = this.element('button', 'tp-launcher-action', item.label);
+          action.type = 'button';
+          const glyph = this.element('span', 'tp-launcher-icon');
+          glyph.setAttribute('aria-hidden', 'true');
+          setIcon(glyph, item.icon || 'terminal');
+          action.append(glyph);
+          if (item.detail) action.append(this.element('span', 'tp-launcher-detail', item.detail));
+          if (item.shortcut) action.append(this.element('span', 'tp-launcher-kbd', item.shortcut));
+          const isPinned = pinnedSet.has(item.id);
+          const pin = this.element('button', 'tp-launcher-pin');
+          setIcon(pin, 'pin');
+          pin.title = isPinned ? '取消置顶' : '置顶';
+          pin.type = 'button';
+          pin.setAttribute('aria-label', `${isPinned ? '取消置顶' : '置顶'}：${item.label}`);
+          pin.setAttribute('aria-pressed', String(isPinned));
+          // Pending operations are guarded in their handlers, not rendered into
+          // disabled state: searches may rebuild these nodes before a rejection.
+          action.disabled = typeof item.run !== 'function';
+          this.listen(action, 'click', () => { void this.execute(item); }, true);
+          this.listen(pin, 'click', () => { void this.togglePin(item); }, true);
+          row.append(action, pin);
+          this.list.append(row);
+          this.rows.push(row);
+        }
+      };
+      appendGroup('已置顶', pinnedItems);
+      appendGroup('全部功能', otherItems);
       if (!this.filtered.length) this.list.append(this.element('div', 'tp-launcher-empty', '没有匹配的功能'));
       this.select(0);
     }

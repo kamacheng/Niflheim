@@ -7,7 +7,7 @@ function fixture(){
  const calls=[];const proto={getDropLocation(...args){calls.push({name:'location',self:this,args});return 'native-location';},getDropDirection(...args){calls.push({name:'direction',self:this,args});return 'native-direction';}};
  const workspace=Object.assign(Object.create(proto),{iterateAllLeaves(fn){fn({parent:group});},marker:'native-workspace'});
  const ctx={module:{exports:{}},document,ThemeSettingsModel:require('../src/settings-model.js'),ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}})};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),ctx);
+ require('./helpers/load-plugin.cjs')(ctx);
  const p=new ctx.module.exports();p.app={workspace,customCss:{theme:'Niflheim'}};p.tabHeader=header;p.focusMode={active:false};
  const event=(x=300,y=50)=>({clientX:x,clientY:y,win:dom.window});return {p,workspace,header,group,document,dom,calls,proto,event};
 }

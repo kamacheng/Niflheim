@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-function runtime(){const c={module:{exports:{}},ThemeSettingsModel:require('../src/settings-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}})};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/plugin.js'),'utf8'),c);return c.module.exports;}
+function runtime(){const c={module:{exports:{}},ThemeSettingsModel:require('../src/settings-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}})};return require('./helpers/load-plugin.cjs')(c);}
 function fixture(){
  class FileView {constructor(path){this.file={path};this.navigation=true;}}
  const root={},left={},right={},doc={},events=new Map(),calls=[];

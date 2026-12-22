@@ -1,11 +1,11 @@
 /* Native settings UI. Bundler removes the final CommonJS export. */
 function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
   const pages = [
-    ['typography', '正文排版', ['typography']],
-    ['headings', '标题', ['headings']],
-    ['colors', '配色', ['colors']],
-    ['navigation', '导航与标签', ['sidebar', 'files', 'outline', 'tabs']],
-    ['presets', '个人方案', []]
+    ['colors', '外观与配色', ['colors']],
+    ['typography', '正文与标题', ['typography', 'headings']],
+    ['navigation', '导航与工作台', ['tabs', 'sidebar', 'files', 'outline']],
+    ['focus', '专注模式', ['focus']],
+    ['presets', '方案与同步', []]
   ];
   let nextId = 0;
   const hex = value => {
@@ -18,8 +18,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     constructor(app, plugin) {
       super(app, plugin);
       this.plugin = plugin;
-      this.activePage = 'typography';
+      this.activePage = 'colors';
       this.colorMode = document.body.classList.contains('theme-dark') ? 'dark' : 'light';
+      this.previewMode = this.colorMode;
       this.pageScroll = new Map();
       this.openSections = new Map();
       this.refreshers = new Map();
@@ -80,7 +81,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       this.panels = new Map();
       this.navButtons = new Map();
       this.root = this.element(host, 'div', undefined, 'tp-settings-center');
-      this.element(this.root, 'h2', 'Niflheim 设置');
+      const header = this.element(this.root, 'div', undefined, 'tp-settings-header');
+      this.element(header, 'h2', 'Niflheim 设置');
+      const version = this.plugin.manifest?.version;
+      if (typeof version === 'string' && version.trim()) {
+        this.element(header, 'span', `v${version.trim()}`, 'tp-settings-version');
+      }
       this.element(this.root, 'p', '内置外观已启用。修改即时预览并自动保存，停用插件后恢复原有外观。', 'tp-settings-intro');
       const nav = this.element(this.root, 'nav', undefined, 'tp-settings-nav');
       nav.setAttribute('aria-label', '外观与布局设置分类');
@@ -136,75 +142,153 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       this.updateMode();
     }
 
-    renderColorPalettes(parent) {
-      const section = this.element(parent, 'section', undefined, 'tp-palette-section');
-      section.setAttribute('aria-label', '内置亮色配色');
-      this.element(section, 'h3', '亮色配色');
-      const grid = this.element(section, 'div', undefined, 'tp-palette-grid');
-      const cards = new Map();
-      const viewToken = this.paletteViewToken;
-      let revision = 0, saveState = '';
-      const live = () => !this.plugin.stopped && section.isConnected && viewToken === this.paletteViewToken;
-      const run = async action => {
-        if (!live()) return;
-        const current = ++revision;
-        saveState = ' · 正在保存…';
-        const pending = action();
-        this.refreshAll();
-        try {
-          await pending;
-          if (current === revision) saveState = '';
-        } catch (error) {
-          if (current === revision) saveState = ' · 保存失败，请再次点击配色或恢复按钮重试';
-          if (live()) new Notice(`Niflheim 配色保存失败：${error && error.message ? error.message : String(error)}`);
-        }
-        if (live()) refresh();
+    renderColorPreview(parent) {
+      const wrap = this.element(parent, 'div', undefined, 'nf-settings-preview');
+      const head = this.element(wrap, 'div', undefined, 'nf-preview-bar');
+      const label = this.element(head, 'span', '', 'nf-preview-title');
+      const toggle = this.element(head, 'button', '', 'nf-preview-mode');
+      toggle.type = 'button';
+      const card = this.element(wrap, 'div', undefined, 'nf-preview-card');
+      const h1 = this.element(card, 'div', '文档主标题', 'nf-preview-h1');
+      const h2 = this.element(card, 'div', '章节标题与竖线标记', 'nf-preview-h2');
+      const body = this.element(card, 'p', undefined, 'nf-preview-text');
+      const strong = this.element(body, 'strong', '粗体强调');
+      this.element(body, 'span', '与正文排版预览，含行内代码 ');
+      this.element(body, 'code', 'niflheim', 'nf-preview-code');
+      this.element(body, 'span', ' 与');
+      this.element(body, 'span', '强调链接', 'nf-preview-accent');
+      this.element(body, 'span', '。');
+      const quote = this.element(card, 'div', '引用块与代码块共用柔和纸面衬底，保持克制可读。', 'nf-preview-quote');
+      const fallback = {
+        light: { Background:'#f6f6f4', Surface:'#e9ebe9', Border:'#daddda', Text:'#303233', Muted:'#676c6d', Accent:'#4f5c65', Heading1:'#39454b', Heading2:'#4f5c65' },
+        dark: { Background:'#1c1e20', Surface:'#24282b', Border:'#33393e', Text:'#d8dcdf', Muted:'#92999e', Accent:'#8da6b8', Heading1:'#cad6df', Heading2:'#9cb4c5' }
       };
-      // Do not disable in-flight cards: A → B → A must persist the final A.
-      for (const palette of model.BUILTIN_PALETTES) {
-        const button = this.element(grid, 'button', undefined, 'tp-palette-card');
-        button.type = 'button';
-        button.dataset.paletteId = palette.id;
-        button.setAttribute('aria-label', `应用亮色配色：${palette.name}`);
-        button.setAttribute('title', palette.description);
-        this.element(button, 'span', palette.name, 'tp-palette-name');
-        const check = this.element(button, 'span', '', 'tp-palette-check');
-        check.setAttribute('aria-hidden', 'true');
-        const swatches = this.element(button, 'span', undefined, 'tp-palette-swatches');
-        for (const [key, label] of [['lightBackground','背景'],['lightText','正文'],['lightAccent','强调']]) {
-          const swatch = this.element(swatches, 'span', undefined, 'tp-palette-swatch');
-          swatch.setAttribute('style', 'background-color: ' + palette.settings[key]);
-          swatch.setAttribute('title', label + ' ' + palette.settings[key]);
-          swatch.setAttribute('aria-hidden', 'true');
-        }
-        button.addEventListener('click', () => { void run(() => this.plugin.applyColorPalette(palette.id)); });
-        cards.set(palette.id, {button, check});
-      }
-      const status = this.element(section, 'p', '', 'tp-palette-status');
-      status.setAttribute('aria-live', 'polite');
-      const reset = this.element(section, 'button', '恢复石墨白', 'tp-palette-reset');
-      reset.type = 'button';
-      reset.setAttribute('data-palette-reset', '');
-      reset.addEventListener('click', () => { void run(() => this.plugin.resetColorPalette()); });
-      this.element(section, 'p', '仅修改亮色配色，不切换当前明暗模式；深色、排版和布局保持不变。', 'tp-palette-note');
       const refresh = () => {
-        const id = model.colorPaletteId(this.plugin.settings);
-        for (const [key, {button, check}] of cards) {
-          button.setAttribute('aria-pressed', String(key === id));
-          check.textContent = key === id ? '✓' : '';
-        }
-        reset.setAttribute('aria-pressed', String(id === model.defaultPalette));
-        const name = model.BUILTIN_PALETTES.find(p => p.id === id)?.name;
-        status.textContent = (id === 'default' ? '当前：基础配色' : name ? `当前：${name}` : '当前：自定义') + saveState;
+        const mode = this.previewMode === 'dark' ? 'dark' : 'light';
+        const s = this.plugin.settings || {};
+        const fb = fallback[mode];
+        const pick = role => s[mode + role] || fb[role];
+        card.setAttribute('style', [
+          `--pv-bg:${pick('Background')}`, `--pv-surface:${pick('Surface')}`, `--pv-border:${pick('Border')}`,
+          `--pv-text:${pick('Text')}`, `--pv-muted:${pick('Muted')}`, `--pv-accent:${pick('Accent')}`,
+          `--pv-h1:${pick('Heading1')}`, `--pv-h2:${pick('Heading2')}`
+        ].join(';'));
+        card.classList.toggle('is-dark', mode === 'dark');
+        h1.classList.toggle('no-rail', s.headingRail === false);
+        h2.classList.toggle('no-rail', s.headingRail === false);
+        h1.classList.toggle('no-label', s.headingLabel === false);
+        h2.classList.toggle('no-label', s.headingLabel === false);
+        const paletteId = mode === 'dark' ? model.darkPaletteId(s) : model.colorPaletteId(s);
+        const deck = mode === 'dark' ? model.BUILTIN_DARK_PALETTES : model.BUILTIN_PALETTES;
+        const name = deck.find(p => p.id === paletteId)?.name || (paletteId === 'default' ? '基础配色' : '自定义');
+        label.textContent = `实时效果预览（${mode === 'dark' ? '深色' : '浅色'} · ${name}）`;
+        toggle.textContent = mode === 'dark' ? '预览浅色' : '预览深色';
+        strong.setAttribute('style', `color:${mode === 'dark' ? '#eef1f3' : '#1b1d1e'}`);
+        quote.setAttribute('style', `border-inline-start-color:${pick('Accent')}`);
       };
-      this.clearPaletteSaveState = () => {
-        if (!live()) return;
-        ++revision;
-        saveState = '';
+      toggle.addEventListener('click', () => {
+        this.previewMode = this.previewMode === 'dark' ? 'light' : 'dark';
+        refresh();
+      });
+      this.refreshers.set('preview', refresh);
+      refresh();
+    }
+
+    renderColorPalettes(parent) {
+      this.renderColorPreview(parent);
+      const clearers = [], refreshers = [];
+      const renderDeck = ({ariaLabel, heading, list, mode, resetLabel, resetAttr, note, getId, defaultId, apply, reset}) => {
+        const section = this.element(parent, 'section', undefined, 'tp-palette-section');
+        section.setAttribute('aria-label', ariaLabel);
+        this.element(section, 'h3', heading);
+        const grid = this.element(section, 'div', undefined, 'tp-palette-grid');
+        const cards = new Map();
+        const viewToken = this.paletteViewToken;
+        let revision = 0, saveState = '';
+        const live = () => !this.plugin.stopped && section.isConnected && viewToken === this.paletteViewToken;
+        const run = async action => {
+          if (!live()) return;
+          this.previewMode = mode;
+          const current = ++revision;
+          saveState = ' · 正在保存…';
+          const pending = action();
+          this.refreshAll();
+          try {
+            await pending;
+            if (current === revision) saveState = '';
+          } catch (error) {
+            if (current === revision) saveState = ' · 保存失败，请再次点击配色或恢复按钮重试';
+            if (live()) new Notice(`Niflheim 配色保存失败：${error && error.message ? error.message : String(error)}`);
+          }
+          if (live()) refresh();
+        };
+        const prefix = mode === 'dark' ? 'dark' : 'light';
+        // Do not disable in-flight cards: A → B → A must persist the final A.
+        for (const palette of list) {
+          const button = this.element(grid, 'button', undefined, 'tp-palette-card');
+          button.type = 'button';
+          button.dataset.paletteId = palette.id;
+          button.dataset.paletteMode = mode;
+          button.setAttribute('aria-label', `应用${heading}：${palette.name}`);
+          button.setAttribute('title', palette.description);
+          this.element(button, 'span', palette.name, 'tp-palette-name');
+          const check = this.element(button, 'span', '', 'tp-palette-check');
+          check.setAttribute('aria-hidden', 'true');
+          const swatches = this.element(button, 'span', undefined, 'tp-palette-swatches');
+          for (const [suffix, label] of [['Background','背景'],['Text','正文'],['Accent','强调']]) {
+            const key = prefix + suffix;
+            const swatch = this.element(swatches, 'span', undefined, 'tp-palette-swatch');
+            swatch.setAttribute('style', 'background-color: ' + palette.settings[key]);
+            swatch.setAttribute('title', label + ' ' + palette.settings[key]);
+            swatch.setAttribute('aria-hidden', 'true');
+          }
+          button.addEventListener('click', () => { void run(() => apply(palette.id)); });
+          cards.set(palette.id, {button, check});
+        }
+        const status = this.element(section, 'p', '', 'tp-palette-status');
+        status.setAttribute('aria-live', 'polite');
+        const resetBtn = this.element(section, 'button', resetLabel, 'tp-palette-reset');
+        resetBtn.type = 'button';
+        resetBtn.setAttribute(resetAttr, '');
+        resetBtn.addEventListener('click', () => { void run(() => reset()); });
+        this.element(section, 'p', note, 'tp-palette-note');
+        const refresh = () => {
+          const id = getId(this.plugin.settings);
+          for (const [key, {button, check}] of cards) {
+            button.setAttribute('aria-pressed', String(key === id));
+            check.textContent = key === id ? '✓' : '';
+          }
+          resetBtn.setAttribute('aria-pressed', String(id === defaultId));
+          const name = list.find(p => p.id === id)?.name;
+          status.textContent = (id === 'default' ? '当前：基础配色' : name ? `当前：${name}` : '当前：自定义') + saveState;
+        };
+        clearers.push(() => {
+          if (!live()) return;
+          ++revision;
+          saveState = '';
+          refresh();
+        });
+        refreshers.push(refresh);
         refresh();
       };
-      this.refreshers.set('palettes', refresh);
-      refresh();
+      renderDeck({
+        ariaLabel: '内置亮色配色', heading: '亮色配色', list: model.BUILTIN_PALETTES, mode: 'light',
+        resetLabel: '恢复石墨白', resetAttr: 'data-palette-reset',
+        note: '仅修改亮色配色，不切换当前明暗模式；深色、排版和布局保持不变。',
+        getId: s => model.colorPaletteId(s), defaultId: model.defaultPalette,
+        apply: id => this.plugin.applyColorPalette(id), reset: () => this.plugin.resetColorPalette()
+      });
+      if (Array.isArray(model.BUILTIN_DARK_PALETTES) && model.BUILTIN_DARK_PALETTES.length) {
+        renderDeck({
+          ariaLabel: '内置深色配色', heading: '深色配色', list: model.BUILTIN_DARK_PALETTES, mode: 'dark',
+          resetLabel: '恢复夜石', resetAttr: 'data-dark-palette-reset',
+          note: '仅修改深色配色，不切换当前明暗模式；亮色、排版和布局保持不变。',
+          getId: s => model.darkPaletteId(s), defaultId: model.defaultDarkPalette,
+          apply: id => this.plugin.applyDarkPalette(id), reset: () => this.plugin.resetDarkPalette()
+        });
+      }
+      this.clearPaletteSaveState = () => { for (const clear of clearers) clear(); };
+      this.refreshers.set('palettes', () => { for (const refresh of refreshers) refresh(); this.refreshers.get('preview')?.(); });
     }
 
     showPage(id, remember = true) {
@@ -231,7 +315,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       select.value = this.colorMode;
       select.addEventListener('change', () => {
         this.colorMode = select.value;
+        this.previewMode = select.value;
         this.updateMode();
+        this.refreshers.get('preview')?.();
       });
       this.modeSelectors.push(select);
     }
@@ -247,8 +333,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       const section = this.element(parent, 'section', undefined, 'tp-settings-group');
       section.dataset.settingsGroup = id;
       const heading = new Setting(section).setName(group ? group.label : id).setHeading();
-      if (id === 'colors') heading.setDesc('本组恢复石墨白和默认深色，保留标题颜色。');
+      if (id === 'colors') heading.setDesc('本组恢复石墨白和夜石深色，保留标题颜色。');
       if (id === 'headings') heading.setDesc('恢复 H1–H6 排版与浅／深色颜色，以及标题装饰。');
+      if (id === 'focus') heading.setDesc('鼠标滑至顶缘或按 F6 呼出专注控制条，按 Escape 退出；同组切文档保持专注。');
       this.button(heading.controlEl, id === 'colors' ? '恢复本组配色' : '恢复本组', async () => {
         const pending = this.plugin.resetGroup(id);
         for (const field of fields) this.refreshers.get(field.key)?.();
@@ -260,6 +347,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         this.button(appearance.controlEl, '打开原生外观设置', () => this.plugin.openAppearance());
       }
       if (id === 'files' || id === 'outline') this.renderNativeTracking(section, id);
+      if (id === 'colors') {
+        const custom = this.details(section, '自定义单色微调（浅色／深色）', 'colors-custom');
+        this.modeSelector(custom);
+        this.renderFieldSet(custom, fields, id);
+        return;
+      }
       if (fields.some(field => field.mode)) this.modeSelector(section);
       if (id === 'headings') {
         this.renderFieldSet(section, fields.filter(field => !field.level), id);

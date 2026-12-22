@@ -4,14 +4,17 @@ const fs = require('node:fs'), path = require('node:path');
 const model = require('../src/settings-model.js');
 const toolbar = require('../src/toolbar-model.js');
 const createStore = require('../src/shared-profile.js');
-const bundle = path.join(__dirname,'../dist/niflheim-companion');
-const pluginId = 'niflheim-companion';
+const bundle = path.join(__dirname,'../dist/niflheim');
+const pluginId = 'niflheim';
 
 test('install consists of the three plugin files with no theme, runtime stylesheet injection or remote assets',()=>{
   assert.deepEqual(fs.readdirSync(bundle).sort(),['main.js','manifest.json','styles.css']);
   const js=fs.readFileSync(path.join(bundle,'main.js'),'utf8');
   const css=fs.readFileSync(path.join(bundle,'styles.css'),'utf8');
   assert.doesNotMatch(js,/customCss|\.cssTheme|createElement\(['"]style['"]\)|\.themeStyle\b|\/themes\/Niflheim/);
+  assert.doesNotMatch(js,/module\.exports\s*=\s*(?:WorkspaceHelpers|SidebarController)\b/);
+  assert.match(js,/\bconst WorkspaceHelpers\b/);
+  assert.match(js,/\bconst SidebarController\b/);
   assert.doesNotMatch(css,/@import|@font-face|data:font|url\(["']?http/);
   assert.match(css,/\.nf-active/);
   assert.match(css,/\.tp-global-bar/);
@@ -19,15 +22,19 @@ test('install consists of the three plugin files with no theme, runtime styleshe
   assert.match(css,/--nf-lightHeading6/);
   assert.doesNotMatch(css,/\bimg:active/);
 });
-test('new vaults start in graphite white, with no dark color override',()=>{
+test('new vaults start in graphite white and night slate dark palette',()=>{
   for(const data of [null,undefined,{}, {recentDocuments:['old.md']}]) {
     const initial=model.initialSettings(data);
     assert.equal(model.colorPaletteId(initial),'graphite-white');
+    assert.equal(model.darkPaletteId(initial),'night-slate');
     assert.equal(initial.lightBackground,'#f6f6f4');
     assert.equal(initial.lightText,'#303233');
     assert.equal(initial.lightHeading1,'#39454b');
-    assert.equal(initial.darkHeading1,null);
-    assert.equal(initial.darkBackground,null);
+    assert.equal(initial.darkBackground,'#1c1e20');
+    assert.equal(initial.darkText,'#d8dcdf');
+    assert.equal(initial.darkSurface,'#24282b');
+    assert.equal(initial.darkBorder,'#33393e');
+    assert.equal(initial.darkHeading1,'#cad6df');
     assert.equal(initial.collapseRibbon,true);
   }
 });
@@ -77,6 +84,26 @@ test('every adjustable typography and palette field has a matching static CSS se
   assert.equal(model.appearanceValues({headingWeight2:600}).get('headingWeight2'),'600');
   assert.equal(model.appearanceValues({lightHeading1:'#aaa; color:red'}).size,0);
 });
+test('effectiveValue ignores zero-width contentWidth probes and falls back to suggested width',()=>{
+  const vm = require('node:vm');
+  const fakeProbe = {className:'',remove(){}};
+  const doc = {
+    body:{classList:{contains:()=>false},append(){}},
+    querySelector:()=>null,
+    createElement:()=>fakeProbe,
+    defaultView:{getComputedStyle:()=>({width:'0px'})}
+  };
+  doc.body.ownerDocument = doc;
+  const ctx={module:{exports:{}},document:doc,getComputedStyle:doc.defaultView.getComputedStyle,require:()=>({Plugin:class{},PluginSettingTab:class{}})};
+  vm.runInNewContext(fs.readFileSync(path.join(bundle,'main.js'),'utf8'),ctx);
+  const plugin=new ctx.module.exports();
+  plugin.settings=model.DEFAULTS;
+  plugin.app={workspace:{getMostRecentLeaf:()=>null}};
+  const field=model.fields.find(f=>f.key==='contentWidth');
+  assert.equal(plugin.effectiveValue(field),field.suggested);
+  doc.defaultView.getComputedStyle=()=>({width:'840.4px'});
+  assert.equal(plugin.effectiveValue(field),840);
+});
 function machine(folder,data,files) {
   let saved=data;
   const adapter={
@@ -103,12 +130,12 @@ test('shared file is opt-in and contains only validated appearance, presets and 
   assert.equal(files.size,0);
   one.plugin.settings.recentDocuments=['Sensitive.md'];
   one.plugin.presets=[{id:'one',name:'方案一',settings:{contentWidth:800,otherPrivateKey:'Sensitive.md'}}];
-  one.plugin.toolbarPrefs={pinned:['app:open-settings'],nativeSides:[],recentDocumentTimes:{'Sensitive.md':2345}};
+  one.plugin.toolbarPrefs={pinned:['app:open-settings'],nativeSides:['left'],recentDocumentTimes:{'Sensitive.md':2345}};
   await one.store.writeSnapshot();
-  assert.equal(one.store.file,'.alternate/plugins/niflheim-companion/profile.json');
+  assert.equal(one.store.file,'.alternate/plugins/niflheim/profile.json');
   assert.equal(files.size,1);
   const raw=files.get(one.store.file);
-  assert.doesNotMatch(raw,/Sensitive|recentDocument|otherPrivateKey|profileBase|workspace/);
+  assert.doesNotMatch(raw,/Sensitive|recentDocument|otherPrivateKey|profileBase|workspace|nativeSides/);
   const profile=JSON.parse(raw);
   assert.equal(profile.savedPresets[0].name,'方案一');
   assert.deepEqual(profile.toolbarPrefs.pinned,['app:open-settings']);
