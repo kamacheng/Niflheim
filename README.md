@@ -1,45 +1,54 @@
-# Niflheim
+# Niflheim 2.0.0 本地测试版
 
-Niflheim 主题与 Niflheim Companion 插件共用一个版本。一次安装即可启用两者并应用共享外观。适用于 Windows 桌面版 Obsidian 1.14.4 及以上，使用默认配置目录 `.obsidian`。
+适用于 Obsidian 桌面版。装一个插件就能使用内置外观、标签栏、侧栏、专注模式和图片编辑。无需另装主题，也无需运行旧版的安装或更新脚本。这个版本没有发布。
 
-## 新电脑首次安装
+## 先在测试库体验
 
-1. 安装 Git for Windows 和 Node.js 24 LTS。先用 Obsidian 打开过目标笔记库，再退出 Obsidian。
-2. 用有权限的 GitHub 账号打开[私有发布页](https://github.com/kamacheng/Niflheim/releases/latest)，下载并双击 `Setup.cmd`。按 Git 提示登录，选择包含 `.obsidian` 的笔记库根目录。
-3. 重新打开 Obsidian。若第三方插件处于受限模式，确认信任后启用 Niflheim Companion。正文优先使用霞鹜文楷，字体需在系统中另装。
-4. 安装目录为 `%USERPROFILE%\Niflheim`。其他笔记库可逐个运行这里的 `Install.cmd`，也可将库文件夹拖到脚本上。已自行克隆的电脑直接用克隆目录里的脚本。
+本地已准备 [体验库](verification/体验库/使用说明.md)。在 Obsidian 选择「打开本地仓库」，选中本项目的 `verification/体验库` 文件夹即可。这个库只含示例笔记和独立插件。首次打开按 Obsidian 提示启用本地插件。
 
-也可以手动执行 `git clone https://github.com/kamacheng/Niflheim.git` 后双击 `Install.cmd`。下载的源码 ZIP 可以离线安装，持续更新需要 Git 克隆目录。
+想自己新建测试库时，可按以下步骤安装。
 
-## 日常操作
+1. 打开一个独立的测试库，在「设置 → 外观」选择 Obsidian 默认主题。浅色模式可看到石墨白。插件会尊重当前的深浅色选择。
+2. 关闭测试库，将 [本地安装包](dist/Niflheim-2.0.0.zip) 解压到测试库的 `.obsidian/plugins/` 下。使用自定义配置目录时，请替换 `.obsidian`。
+3. 确认 `niflheim-companion` 目录下直接放着 `manifest.json`、`main.js`、`styles.css`。重开测试库，在「设置 → 第三方插件」启用 Niflheim。
+4. 在「设置 → Niflheim」调整外观。停用后回到原有外观。插件不会安装、删除或自动切换主题。
 
-先退出 Obsidian，操作完成后重新打开，避免旧插件仍在写设置。
+新装默认使用石墨白，顶栏集成常用命令和文档标签。通过「导航与标签 → 隐藏左侧功能区」可以恢复原生功能区。原生设置已隐藏功能区时，还需要在 Obsidian 外观设置中打开它。
 
-| 要做的事 | 双击 | 结果 |
+正文优先使用已有的字体及字号。没有指定字号时按 18 px 排版。未指定字体时优先使用本机的霞鹜文楷，缺少时回退到本机其他字体。安装包不含字体。希望不同设备的字形一致，可以在两台设备上安装相同字体。
+
+在实时预览中，单击图片选中对应的 Markdown 引用，右上角放大镜打开大图，右下角拖动改尺寸。阅读视图保留 Obsidian 原生看图行为。专注模式下按 F6 操作工具栏，按 Esc 退出。
+
+## 从 1.2.0 试升级和回退
+
+沿用 `niflheim-companion` 标识。先在测试库副本操作，保留原插件目录和原生外观设置的备份。停用旧插件并关闭库，仅替换上述三个文件。保留 `data.json` 和已存在的 `profile.json`，不要同时启用两份插件。
+
+升级读取旧版每个库的配色、个人方案、导航和工具栏偏好。可手动切回 Obsidian 默认主题，原 Niflheim 主题目录可以保留。使用其他主题时，第三方样式可能影响最终效果。需要回退时，关闭库，将插件目录从备份还原，并重新选回原来的主题。
+
+旧版的 Setup.cmd 管理主题和插件两个部分。独立版测试库请仅使用此目录的三文件安装包，避免混用两种更新流程。
+
+## 外观和本机记录
+
+| 内容 | 存放位置 | 如何处理 |
 | --- | --- | --- |
-| 首次安装或重新套用共享外观 | `Install.cmd` | 仅处理选择的库。使用本地克隆中的版本，覆盖共享字段，保留其他设置。 |
-| 更新这台电脑 | `Update.cmd` | 获取私有仓库 main 分支，校验版本和文件，再更新 Obsidian 已登记或本机记住且仍启用主题和插件的库。 |
-| 把一套外观分享给自己的其他电脑 | `ShareSettings.cmd` | 选择来源库，核对变化的字段，输入 Y 后提交共享预设并推送，再更新本机各库。其他电脑运行 Update.cmd 接收。 |
+| 插件代码和内置外观 | 插件目录的三个安装文件 | 一起替换即可更新 |
+| 可选的外观快照 | 插件目录的 `profile.json` | 同步外观、个人方案、置顶命令和侧栏偏好 |
+| 当前库的工作设置 | 插件目录的 `data.json` | 保留本地，含上次同步的校验值 |
+| 最近文档和访问时间 | Windows 的 `%LOCALAPPDATA%\Niflheim\history\` | 按库的本机路径分开保存，不进入安装包和外观快照 |
+| 原生字体、字号、明暗模式和开关 | Obsidian 原生设置 | 由 Obsidian 管理，插件不代为改写 |
 
-日常更新保留单独修改过的本地字段，窗口会列出字段名。未单独修改的字段跟随共享预设。个人方案列表和工具栏偏好各视为一个字段。要让某个库完全跟随仓库，先更新再对该库运行 Install.cmd。停用配套插件或切换主题后，该库会被自动更新跳过。
+需要跨设备沿用个人方案时，在「Niflheim → 个人方案」点「写入同步文件」并确认。通过已有的 Git 或同步工具传递 `profile.json`，并排除 `data.json`。插件本身不联网，不提交或推送 Git。更新安装包也不会上传个人设置。
 
-共享设置前建议先更新，再调整并分享。分享会用来源库的整套共享字段更新预设。普通安装和更新不会上传任何本地设置。若 Git 有未提交的源码变更、未推送的提交或分支不一致，自动更新停止，保留现场。
+另一台设备启动插件时，首次安装或本地设置与上次同步一致会自动应用更新。已有独立设置或两端都改过时，保留本地设置。在「个人方案」中点「应用同步文件」可导入，点「写入同步文件」可以当前设置替换快照。两项操作都需要确认。遇到格式错误或尚未处理的合并冲突时，先修复文件。
 
-## 数据分界
+macOS 的历史目录为 `~/Library/Application Support/Niflheim/history/`，Linux 使用 `$XDG_STATE_HOME/Niflheim/history/`，未设该变量时使用 `~/.local/state/Niflheim/history/`。本轮实测平台为 Windows。
 
-- Git 仓库包含源码、构建产物、校验清单和 [共享预设](presets/default.json)。预设按字段提取字体、配色、版式、标题、侧栏、标签宽度、个人方案与工具栏偏好。分享前请留意自定义方案名称及置顶命令。
-- 每个笔记库保留自己的插件设置，脚本只合并指定字段。安装时启用主题和插件，保留其他插件与 CSS 片段。脚本不读写笔记正文、附件、窗口布局或当前打开的标签。
-- 最近文档及访问时间存入 `%LOCALAPPDATA%\Niflheim\history`，按库的绝对路径区分。首次升级从旧 data.json 迁移。本机已有历史时优先沿用。笔记库换路径后会使用独立的记录文件。
-- `%LOCALAPPDATA%\Niflheim` 下的 `targets.json` 记录本机目标，`state` 保存上次同步的预设，`backups` 保存改动前的文件和清单。这些都留在本机。原笔记库自身的 Git 历史由原仓库管理。
+## 本地开发
 
-## 核对与恢复
+`src/` 是插件源码，`styles/` 是内置样式，`scripts/overrides.cjs` 生成各设置项对应的样式规则。无需外部主题源码或网络资源。`main.js` 和 `styles.css` 是生成文件。
 
-在克隆目录运行 `node scripts/manage.cjs plan` 可预览本地版本要改的库和数量，不会写入。更新会先检查全部目标并备份待修改文件，写入失败时尝试回滚，遇到并发变化时保留他人修改。手动恢复前退出 Obsidian，对照对应备份的 `inventory.json`，从每项的 `backup` 复制回 `file`。若备份字段为空，表示该文件是本次新增的。
+- 构建使用 `node build.cjs`，仅依赖 Node.js。输出在 `dist/niflheim-companion/`。
+- 运行测试使用 Node.js 24，首次运行 `npm ci` 安装开发依赖，再运行 `npm test`。也可以把 `NIFLHEIM_TEST_DEPS` 指向已有的测试依赖目录。
+- PowerShell 执行 `.\scripts\pack.ps1` 可重新构建本地 ZIP。脚本只打包三个文件，不连接远端或改动笔记库。
 
-## 开发
-
-安装 Python 3 并确保 Windows 可运行 `python`，或用环境变量 `PYTHON` 指定解释器。仓库根目录运行 `npm ci` 和 `npm test`。仅安装和更新不需要 Python 或 npm 依赖。
-
-- 修改根目录 `VERSION` 后运行 `npm test`，自动统一两个 manifest、npm 元数据并构建 `dist` 和 SHA-256 清单，再执行回归测试。
-- 提交源码和本次生成的 `dist`，确认一致后推送 main，并创建同版本的 Git 标签。只分享设置时无需修改软件版本。
-- [主题维护与许可](themes/Niflheim/README.md) · [插件说明](plugins/niflheim-companion/README.md)。主题基于 Hung-Su 的 Typomagical 3.2.5，保留 [GPL-3.0 许可](themes/Niflheim/LICENSE)。
+查看 [本地测试记录](verification/本地验证.md)。

@@ -1,10 +1,10 @@
 {
   "name": "niflheim",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/build.cjs",
-    "pretest": "node scripts/build.cjs",
+    "build": "node build.cjs",
+    "pretest": "node build.cjs",
     "test": "node scripts/test.cjs"
   },
   "engines": {

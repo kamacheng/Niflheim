@@ -1,0 +1,150 @@
+/* Native Modal shell; actions and persistence belong to the plugin. */
+function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
+  return class FunctionLauncher extends Modal {
+    constructor(plugin) {
+      super(plugin.app);
+      this.plugin = plugin;
+      this.opened = false;
+      this.generation = 0;
+      this.listeners = [];
+      this.rowListeners = [];
+    }
+
+    element(tag, className, text) {
+      const el = this.contentEl.ownerDocument.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    listen(el, type, handler, rows = false) {
+      el.addEventListener(type, handler);
+      (rows ? this.rowListeners : this.listeners).push(() => el.removeEventListener(type, handler));
+    }
+
+    clearListeners(list) {
+      for (const dispose of list.splice(0)) dispose();
+    }
+
+    available() {
+      return this.opened && !this.plugin.stopped;
+    }
+
+    onOpen() {
+      this.clearListeners(this.listeners);
+      this.clearListeners(this.rowListeners);
+      this.opened = true;
+      this.generation++;
+      this.running = false;
+      this.pinning = false;
+      if (!this.available()) { this.close(); return; }
+      this.modalEl.classList.add('tp-launcher-modal');
+      this.contentEl.replaceChildren();
+      this.search = this.element('input', 'tp-launcher-search');
+      this.search.type = 'search';
+      this.search.placeholder = '搜索功能或命令…';
+      this.search.setAttribute('aria-label', '搜索功能');
+      this.list = this.element('div', 'tp-launcher-list');
+      this.list.classList.add('nf-launcher-scroll');
+      this.contentEl.append(this.search, this.list);
+      this.composing = false;
+      this.listen(this.search, 'compositionstart', () => { this.composing = true; });
+      this.listen(this.search, 'compositionend', () => { this.composing = false; });
+      this.listen(this.search, 'input', () => this.render());
+      this.listen(this.search, 'keydown', event => {
+        if (event.isComposing || this.composing || event.keyCode === 229) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          this.select(this.selected + (event.key === 'ArrowDown' ? 1 : -1), true);
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          void this.execute(this.filtered[this.selected]);
+        }
+      });
+      this.render();
+      this.search.focus();
+    }
+
+    render() {
+      this.items = this.plugin.getLauncherItems();
+      this.clearListeners(this.rowListeners);
+      this.list.replaceChildren();
+      const pinned = model.normalizePrefs(this.plugin.toolbarPrefs).pinned;
+      this.filtered = model.filterActions(this.items, this.search.value, pinned);
+      this.rows = [];
+      for (const item of this.filtered) {
+        const row = this.element('div', 'tp-launcher-row');
+        const action = this.element('button', 'tp-launcher-action', item.label);
+        action.type = 'button';
+        if (item.detail) action.append(this.element('span', 'tp-launcher-detail', item.detail));
+        const pin = this.element('button', 'tp-launcher-pin');
+        setIcon(pin, 'pin');
+        pin.title = pinned.includes(item.id) ? '取消置顶' : '置顶';
+        pin.type = 'button';
+        pin.setAttribute('aria-label', `${pinned.includes(item.id) ? '取消置顶' : '置顶'}：${item.label}`);
+        pin.setAttribute('aria-pressed', String(pinned.includes(item.id)));
+        // Pending operations are guarded in their handlers, not rendered into
+        // disabled state: searches may rebuild these nodes before a rejection.
+        action.disabled = typeof item.run !== 'function';
+        this.listen(action, 'click', () => { void this.execute(item); }, true);
+        this.listen(pin, 'click', () => { void this.togglePin(item); }, true);
+        row.append(action, pin);
+        this.list.append(row);
+        this.rows.push(row);
+      }
+      if (!this.filtered.length) this.list.append(this.element('div', 'tp-launcher-empty', '没有匹配的功能'));
+      this.select(0);
+    }
+
+    select(index, scroll = false) {
+      this.selected = this.rows.length ? (index + this.rows.length) % this.rows.length : -1;
+      this.rows.forEach((row, i) => row.classList.toggle('tp-launcher-active', i === this.selected));
+      if (scroll && this.selected >= 0) this.rows[this.selected].scrollIntoView({block: 'nearest'});
+    }
+
+    async execute(item) {
+      if (!this.available() || this.running || !item || typeof item.run !== 'function') return;
+      const generation = this.generation;
+      this.running = true;
+      try {
+        await item.run();
+        if (this.available() && generation === this.generation) this.close();
+      } catch (error) {
+        new Notice(`功能执行失败：${error?.message || String(error)}`);
+      } finally {
+        if (generation === this.generation) this.running = false;
+      }
+    }
+
+    async togglePin(item) {
+      if (!this.available() || this.pinning) return;
+      const generation = this.generation;
+      this.pinning = true;
+      try {
+        await this.plugin.togglePinned(item.id);
+        if (this.available() && generation === this.generation) {
+          this.pinning = false;
+          this.render();
+          this.search.focus();
+        }
+      } catch (error) {
+        new Notice(`置顶保存失败：${error?.message || String(error)}`);
+      } finally {
+        if (generation === this.generation) this.pinning = false;
+      }
+    }
+
+    onClose() {
+      this.opened = false;
+      this.generation++;
+      this.clearListeners(this.listeners);
+      this.clearListeners(this.rowListeners);
+      this.contentEl.replaceChildren();
+      this.items = [];
+      this.filtered = [];
+      this.rows = [];
+      this.search = null;
+      this.list = null;
+    }
+  };
+}

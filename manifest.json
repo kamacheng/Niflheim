@@ -1,0 +1,9 @@
+{
+  "id": "niflheim-companion",
+  "name": "Niflheim",
+  "version": "2.0.0",
+  "minAppVersion": "1.14.4",
+  "description": "Customize your workspace with a built-in appearance, compact tabs, a reading focus mode and per-vault recent notes.",
+  "author": "kamacheng",
+  "isDesktopOnly": true
+}
