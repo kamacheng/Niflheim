@@ -46,7 +46,7 @@ function createFocusMode(plugin, options = {}) {
     internalNavigation++;
     try {
       if (snapshot.createdOutline) {
-        try { snapshot.createdOutline.detach?.(); } catch (_err) { /* Ignore detach failures. */ }
+        try { snapshot.createdOutline.detach?.(); } catch { /* Ignore detach failures. */ }
         snapshot.createdOutline = null;
       }
       for (const item of snapshot.selected) if (item.containerEl?.isConnected) ws.setActiveLeaf(item,{focus:false});
@@ -110,7 +110,7 @@ function createFocusMode(plugin, options = {}) {
         destroy(){editors.delete(this.view);}
       },{decorations:value => value.decorations});
       plugin.registerEditorExtension([extension,EditorView.editorAttributes.of(view => ({class:editorEnabled(view) ? 'tp-paragraph-host' : ''}))]);
-    } catch (_) {
+    } catch {
       // Older/test loaders may not expose CM6. No host class means no dimming.
     }
   }

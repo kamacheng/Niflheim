@@ -14,7 +14,7 @@ Follows Obsidian's interface language (English / Simplified Chinese) automatical
 
 ## Installation
 
-Requires desktop **Obsidian 1.8.0+**. Works best with Obsidian's **Default** theme (Light or Dark).
+Requires desktop **Obsidian 1.8.7+**. Works best with Obsidian's **Default** theme (Light or Dark).
 
 Open **Settings → Community plugins → Browse**, search for **Niflheim**, install, and enable it. To install manually, place `main.js`, `manifest.json`, and `styles.css` from a release into `<Vault>/.obsidian/plugins/niflheim/`.
 

@@ -2,7 +2,7 @@
   "id": "niflheim",
   "name": "Niflheim",
   "version": "1.0.0",
-  "minAppVersion": "1.8.0",
+  "minAppVersion": "1.8.7",
   "description": "Built-in paper-toned palettes, compact header and tabs, sidebar tab visibility manager, focus mode, and per-vault recent notes.",
   "author": "kamacheng",
   "authorUrl": "https://github.com/kamacheng",

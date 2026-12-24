@@ -407,5 +407,5 @@ test('unopened registered third-party views (e.g. re-enabled better-md-diff) app
 
 test('built stylesheet hides .tp-hidden-tab sidebar headers', () => {
   const css = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
-  assert.match(css, /\.tp-pane-header\s+\.workspace-tab-header\.tp-hidden-tab\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(css, /\.tp-pane-header\s+\.workspace-tab-header\.tp-hidden-tab\s*\{\s*display:\s*none;/);
 });

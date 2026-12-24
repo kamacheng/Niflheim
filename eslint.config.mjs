@@ -15,6 +15,7 @@ const BASE_GLOBALS = {
   Event: 'readonly',
   Node: 'readonly',
   HTMLElement: 'readonly',
+  createEl: 'readonly',
   innerWidth: 'readonly',
 };
 
@@ -36,6 +37,9 @@ export default defineConfig([
       'no-redeclare': ['error', { builtinGlobals: false }],
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-deprecated': 'warn',
+      'obsidianmd/no-unsupported-api': 'error',
+      'obsidianmd/prefer-create-el': 'warn',
       'obsidianmd/ui/sentence-case': ['warn', {
         brands: ['Niflheim', 'Obsidian', 'Git', 'LXGW WenKai', 'HEX', 'RGB', 'RRGGBB'],
         acronyms: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'F6', 'Esc', 'UI', 'CSS', 'ID'],

@@ -410,7 +410,6 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] input[type=
 }
 body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(li.is-checked, .HyperMD-task-line[data-task="x"]) {
   color: var(--text-muted);
-  text-decoration-color: color-mix(in srgb, var(--text-muted) 50%, transparent);
 }
 body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(.markdown-rendered hr, .markdown-source-view.mod-cm6 .hr hr) {
   border: 0;
@@ -885,8 +884,8 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .t
   background: var(--interactive-accent);
   pointer-events: none;
 }
-body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header.tp-hidden-tab {
-  display: none !important;
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-tab-header-container.tp-pane-header .workspace-tab-header.tp-hidden-tab {
+  display: none;
 }
 
 /* Native outline scroller: no wrapper, no replacement tree, no note changes. */
@@ -1220,9 +1219,9 @@ body.tp-toolbar-enabled.theme-dark.tp-paragraph-focus .tp-focus-leaf .tp-paragra
 }
 body.tp-toolbar-enabled.tp-paragraph-focus .tp-focus-leaf .tp-paragraph-host :is(.cm-line,.tp-focus-block).tp-focus-current { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  body.tp-focus-mode .tp-focus-controls,
-  body.tp-focus-mode .tp-focus-toast,
-  body.tp-paragraph-focus .tp-paragraph-host :is(.cm-line,.tp-focus-block) { transition: none !important; }
+  body.tp-toolbar-enabled.tp-focus-mode .tp-focus-controls,
+  body.tp-toolbar-enabled.tp-focus-mode .tp-focus-toast,
+  body.tp-toolbar-enabled.tp-paragraph-focus .tp-focus-leaf .tp-paragraph-host :is(.cm-line,.tp-focus-block) { transition: none; }
 }
 
 /* Live Preview uses the image for editing and the native toolbar for zoom. */

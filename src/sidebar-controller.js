@@ -140,7 +140,7 @@ const SidebarController = (() => {
     try {
       await leaf.setViewState({ type, active: false });
     } catch {
-      try { leaf.detach?.(); } catch (_err) { /* Ignore detach failures. */ }
+      try { leaf.detach?.(); } catch { /* Ignore detach failures. */ }
       throw new Error(t('该视图依赖特定文档上下文，无法直接加入侧栏。'));
     }
     return true;

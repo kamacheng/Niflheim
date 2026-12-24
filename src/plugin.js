@@ -14,6 +14,16 @@ const CSS_SETTINGS = {
 };
 
 module.exports = class PersonalUI extends Plugin {
+  settings = ThemeSettingsModel.initialSettings();
+
+  createNode(tag, className, doc = document) {
+    const creator = doc.win?.createEl || (typeof createEl === 'function' ? createEl : null);
+    if (creator) return creator(tag, className ? { cls: className } : undefined);
+    const el = doc['createElement'](tag);
+    if (className) el.className = className;
+    return el;
+  }
+
   async onload() {
     if (typeof NiflheimI18n !== 'undefined') NiflheimI18n.syncLanguage(obsidianApi, typeof document !== 'undefined' ? document : null);
     this.tabHeader = null;
@@ -255,7 +265,8 @@ module.exports = class PersonalUI extends Plugin {
       return typeof view?.[field] === 'boolean' && view.containerEl?.isConnected &&
         button?.isConnected && view.containerEl.contains(button) && typeof button.click === 'function';
     });
-    const leaf = leaves.includes(this.app.workspace.activeLeaf) ? this.app.workspace.activeLeaf : leaves[0];
+    const recent = this.app.workspace.getMostRecentLeaf?.();
+    const leaf = recent && leaves.includes(recent) ? recent : leaves[0];
     return leaf ? {kind, leaf, view: leaf.view, field, button: leaf.view[buttonKey], index: leaves.indexOf(leaf) + 1, count: leaves.length} : null;
   }
 
@@ -277,8 +288,7 @@ module.exports = class PersonalUI extends Plugin {
     const root = this.app.workspace.getMostRecentLeaf()?.view?.containerEl;
     const visible = selector => [...(root?.querySelectorAll(selector) || [])].find(el => el.getClientRects().length);
     if (field.type === 'color' && field.mode === mode) {
-      const probe = document.createElement('span');
-      probe.className = 'nf-color-probe';
+      const probe = this.createNode('span', 'nf-color-probe');
       probe.style.setProperty('--nf-probe','var('+field.cssVar+')');
       document.body.append(probe);
       const parts = getComputedStyle(probe).color.match(/[\d.]+/g);probe.remove();
@@ -468,13 +478,12 @@ module.exports = class PersonalUI extends Plugin {
       window.addEventListener('resize', this.onResize);
       this.manualResizeAttached = true;
     }
-    this.bar = document.createElement('div');
-    this.bar.className = 'tp-global-bar';
+    this.bar = this.createNode('div', 'tp-global-bar');
     this.bar.setAttribute('role', 'region');
     this.bar.setAttribute('aria-label', t('全局导航与文档标签'));
-    this.left = document.createElement('div'); this.left.className = 'tp-global-left';
-    this.center = document.createElement('div'); this.center.className = 'tp-tab-slot';
-    this.right = document.createElement('div'); this.right.className = 'tp-global-right';
+    this.left = this.createNode('div', 'tp-global-left');
+    this.center = this.createNode('div', 'tp-tab-slot');
+    this.right = this.createNode('div', 'tp-global-right');
     this.bar.append(this.left, this.center, this.right);
     host.prepend(this.bar);
     this.sideButtons = {};
@@ -512,8 +521,7 @@ module.exports = class PersonalUI extends Plugin {
       return 0;
     }
     if (!this.topbarPins || !this.topbarPins.isConnected) {
-      this.topbarPins = document.createElement('div');
-      this.topbarPins.className = 'tp-topbar-pins';
+      this.topbarPins = this.createNode('div', 'tp-topbar-pins');
       this.right.prepend(this.topbarPins);
       this.topbarPinKey = '';
     }

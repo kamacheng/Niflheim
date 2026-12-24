@@ -215,8 +215,7 @@ body .modal.tp-launcher-modal .tp-launcher-action {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 10px;
-  row-gap: 2px;
+  gap: 2px 10px;
   flex: 1 1 auto;
   min-width: 0;
   height: auto;
@@ -270,8 +269,9 @@ body .modal.tp-launcher-modal .tp-launcher-pin { flex: 0 0 34px; align-self: cen
   padding-top: 16px;
 }
 
+.tp-settings-center :is(.tp-settings-panel, .tp-settings-confirm, .nf-profile-confirm, .tp-settings-field)[hidden],
 .tp-settings-center [hidden] {
-  display: none !important;
+  display: none;
 }
 
 .setting-item.tp-settings-mount {
