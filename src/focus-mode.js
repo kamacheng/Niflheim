@@ -59,7 +59,7 @@ function createFocusMode(plugin, options = {}) {
     controls?.querySelector('[data-focus-action="typewriter"]')?.setAttribute('aria-pressed',String(typewriter));
     controls?.querySelector('[data-focus-action="outline"]')?.setAttribute('aria-pressed',String(outlineShown));
   }
-  const owned = new Map(), frames = new Set(), refs = [];
+  const owned = new Map(), savedStyles = new Map(), frames = new Set(), refs = [];
   function eligible(target) {
     return !destroyed && !plugin.stopped &&
       target?.view?.getViewType?.() === 'markdown' && target.containerEl?.ownerDocument === doc &&
@@ -168,17 +168,55 @@ function createFocusMode(plugin, options = {}) {
     if (names?.delete(name)) el.classList.remove(name);
     if (names?.size===0) owned.delete(el);
   }
-  function clearOwned() { for (const [el,names] of owned) for (const name of names) el.classList.remove(name); owned.clear(); }
+  function overrideStyle(el, props) {
+    if (!el?.style) return;
+    if (!savedStyles.has(el)) savedStyles.set(el, new Map());
+    const bucket = savedStyles.get(el);
+    for (const [prop, value] of Object.entries(props)) {
+      if (!bucket.has(prop)) {
+        bucket.set(prop, [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+      }
+      el.style.setProperty(prop, value);
+    }
+  }
+  function restoreStyles(el) {
+    const bucket = savedStyles.get(el);
+    if (!bucket) return;
+    for (const [prop, [value, priority]] of bucket) {
+      if (value) el.style.setProperty(prop, value, priority);
+      else el.style.removeProperty(prop);
+    }
+    savedStyles.delete(el);
+  }
+  function clearOwned() {
+    for (const el of [...savedStyles.keys()]) restoreStyles(el);
+    for (const [el,names] of owned) for (const name of names) el.classList.remove(name);
+    owned.clear();
+  }
   function applyLeafMarks(target) {
     mark(target.containerEl,'tp-focus-leaf');
     for (let el=target.containerEl;el && el!==doc.body;el=el.parentElement) {
-      mark(el,'tp-focus-path');if (el.matches('.workspace-split.mod-root')) break;
+      mark(el,'tp-focus-path');
+      overrideStyle(el, { flex: '1 1 0', width: '100%' });
+      if (el.matches('.workspace-split.mod-root')) break;
     }
   }
   function clearLeafMarks() {
     for (const [el,names] of [...owned]) {
       if (names.has('tp-focus-leaf')) unmark(el,'tp-focus-leaf');
-      if (names.has('tp-focus-path')) unmark(el,'tp-focus-path');
+      if (names.has('tp-focus-path')) { restoreStyles(el); unmark(el,'tp-focus-path'); }
+    }
+  }
+  function markOutline(target) {
+    if (!target?.containerEl) return;
+    mark(target.containerEl, 'tp-focus-outline-leaf');
+    const tabs = target.containerEl.closest?.('.workspace-tabs');
+    if (tabs) mark(tabs, 'tp-focus-outline-tabs');
+  }
+  function clearOutlineMarks() {
+    for (const [el,names] of [...owned]) {
+      if (names.has('tp-focus-outline-leaf')) unmark(el, 'tp-focus-outline-leaf');
+      if (names.has('tp-focus-outline-tabs')) unmark(el, 'tp-focus-outline-tabs');
     }
   }
   function retarget(nextLeaf) {
@@ -290,7 +328,7 @@ function createFocusMode(plugin, options = {}) {
     },
     async toggleOutline() {
       if (!active || outlinePending) return false;
-      if (outlineShown) {preserveScroll(() => {outlineShown=false;unmark(doc.body,'tp-focus-outline');updateButtons();});return true;}
+      if (outlineShown) {preserveScroll(() => {outlineShown=false;clearOutlineMarks();unmark(doc.body,'tp-focus-outline');updateButtons();});return true;}
       const run=epoch, editorLeaf=leaf, focus=doc.activeElement, snapshot=rightSnapshot;
       let target=rightOutlines()[0];
       outlinePending=true;
@@ -310,7 +348,7 @@ function createFocusMode(plugin, options = {}) {
         await ws.revealLeaf(target);
         if (!active || epoch!==run || !eligible(editorLeaf)) {restoreRight(snapshot,snapshot.returnLeaf || editorLeaf);return false;}
         ws.setActiveLeaf(editorLeaf,{focus:false});
-        preserveScroll(() => {outlineShown=true;mark(doc.body,'tp-focus-outline');updateButtons();});
+        preserveScroll(() => {outlineShown=true;clearOutlineMarks();markOutline(target);mark(doc.body,'tp-focus-outline');updateButtons();});
         if (focus?.isConnected) focus.focus({preventScroll:true});
         return true;
       } catch (error) {

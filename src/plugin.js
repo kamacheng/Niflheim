@@ -206,6 +206,14 @@ module.exports = class PersonalUI extends Plugin {
     return this.saveSettings();
   }
 
+  switchColorScheme(mode) {
+    if (this.stopped || (mode !== 'dark' && mode !== 'light') || typeof document === 'undefined') return false;
+    const current = document.body.classList.contains('theme-dark') ? 'dark' : 'light';
+    if (current === mode) return false;
+    const commandId = mode === 'dark' ? 'theme:use-dark' : 'theme:use-light';
+    return Boolean(this.app.commands?.executeCommandById?.(commandId));
+  }
+
   resetSetting(key) {
     if (!Object.hasOwn(DEFAULTS, key)) return Promise.reject(new Error(t('未知设置项')));
     this.settings[key] = DEFAULTS[key];
@@ -368,6 +376,7 @@ module.exports = class PersonalUI extends Plugin {
     const useBookSize = this.app.vault?.getConfig?.('baseFontSize') == null
       && this.app.loadLocalStorage?.('base-font-size') == null;
     document.body.classList.toggle('nf-book-size', useBookSize);
+    document.body.classList.toggle('nf-line-numbers', Boolean(this.app.vault?.getConfig?.('showLineNumber')));
     document.body.classList.toggle('tp-no-outline-fade', this.settings.fadeSize === 0);
     document.body.classList.toggle('tp-no-file-fade', this.settings.fileFade === 0);
     this.applyThemeOverrides();
@@ -490,8 +499,7 @@ module.exports = class PersonalUI extends Plugin {
     this.sideButtons.left = this.button(this.left, t('收起／显示左侧栏'), 'panel-left', () => this.runUiAction(() => this.command('app:toggle-left-sidebar')));
     this.vaultButton = this.button(this.left, t('切换知识库'), 'chevron-down', () => this.openVault(), this.app.vault.getName());
     this.vaultButton.classList.add('tp-vault-button');
-    this.vaultButton.setAttribute('aria-haspopup', 'menu');
-    this.vaultButton.setAttribute('aria-expanded', 'false');
+    this.vaultButton.setAttribute('aria-haspopup', 'dialog');
     this.button(this.right, t('正文专注（F6 显示操作／Escape 退出）'), 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
     this.button(this.right, t('Obsidian 设置'), 'settings', () => this.runUiAction(() => this.app.setting.open()), t('设置'));
     this.sideButtons.right = this.button(this.right, t('收起／显示右侧栏'), 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
@@ -670,28 +678,8 @@ module.exports = class PersonalUI extends Plugin {
 
   openVault() {
     this.runUiAction(() => {
-      const anchor = this.vaultButton;
-      if (!anchor?.isConnected) return;
-      const ipc = anchor.ownerDocument?.defaultView?.electron?.ipcRenderer;
-      if (typeof ipc?.sendSync !== 'function') {
-        this.command('app:open-vault');
-        return;
-      }
-      const current = ipc.sendSync('vault').path;
-      const vaults = ipc.sendSync('vault-list');
-      const isCurrent = () => this.vaultButton === anchor && anchor.isConnected;
-      this.showActionMenu(anchor, (add, menu) => {
-        for (const [id, vault] of Object.entries(vaults)) {
-          const path = vault.path;
-          add(require('path').basename(path), '', () => {
-            if (!isCurrent() || ipc.sendSync('vault').path === path) return;
-            if (ipc.sendSync('vault-list')[id]?.path !== path) return;
-            if (ipc.sendSync('vault-open', path, false) !== true) new Notice(t('无法打开该知识库，请从“管理仓库”检查路径。'));
-          }, path === current);
-        }
-        menu.addSeparator();
-        add(t('管理仓库…'), 'open-vault', () => this.command('app:open-vault'));
-      }, null, isCurrent);
+      if (!this.vaultButton?.isConnected) return;
+      this.command('app:open-vault');
     });
   }
 
@@ -747,7 +735,7 @@ module.exports = class PersonalUI extends Plugin {
     this.bar?.remove(); this.bar = null; this.fallback = null; this.topbarPins = null; this.topbarPinKey = '';
     document.body.classList.remove('tp-toolbar-enabled');
     document.body.classList.remove('tp-no-outline-fade', 'tp-no-file-fade');
-    document.body.classList.remove('nf-book-size');
+    document.body.classList.remove('nf-book-size', 'nf-line-numbers');
     for (const [variable] of Object.values(CSS_SETTINGS)) document.body.style.removeProperty(variable);
     this.clearThemeOverrides();
   }

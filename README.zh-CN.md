@@ -26,10 +26,10 @@
 
 ## 存储与隐私
 
-纯本地运行，零网络请求、无外链字体，不修改任何笔记文件。
+纯本地运行，零网络请求、无外链字体、不直接访问库外文件系统，不修改任何笔记文件。
 
-- **设置与同步**：本机设置存于插件目录 `data.json`；`profile.json` 仅在主动点击写入时生成。
-- **最近文档（库外）**：按库路径哈希独立存放在 `%LOCALAPPDATA%\Niflheim\history\`（Windows）、`~/Library/Application Support/Niflheim/history/`（macOS）或 `$XDG_STATE_HOME/Niflheim/history/`（Linux），避免本机浏览记录污染同步配置。
+- **设置与同步**：本机设置存于插件目录 `data.json`；`profile.json` 仅在主动点击写入时通过 Obsidian Vault API 生成。
+- **最近文档**：通过 Obsidian 按库隔离的本机存储接口（`app.saveLocalStorage`）保存，避免本机浏览记录进入知识库同步。
 
 ## 开源协议
 

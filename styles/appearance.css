@@ -265,40 +265,56 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(sup, su
 }
 
 /* Phase 2 · Unified paper-style prose elements: code, callouts, checkboxes, hr. */
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] {
   --code-background: var(--tp-quote-bg);
   --code-radius: 6px;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre {
+body.nf-active.nf-proseCodeBlock .workspace-leaf-content[data-type="markdown"] {
+  --code-background: var(--background-primary-alt);
+}
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre {
   background-color: var(--code-background);
   border: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
   border-radius: 6px;
   padding: 0.85em 1.1em;
   line-height: 1.6;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre > button.copy-code-button {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre > button.copy-code-button {
   opacity: 0.55;
   transition: opacity 120ms ease;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre:is(:hover, :focus-within) > button.copy-code-button {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre:is(:hover, :focus-within) > button.copy-code-button {
   opacity: 1;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock {
   background-color: var(--code-background);
+  border-inline: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
   line-height: 1.6;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin {
   border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
   border-start-start-radius: 6px;
   border-start-end-radius: 6px;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end {
   border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
   border-end-start-radius: 6px;
   border-end-end-radius: 6px;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :not(pre) > code,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .code-block-flair {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  opacity: 0.65;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock:hover .code-block-flair {
+  opacity: 1;
+  color: var(--text-muted);
+}
+body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :not(pre) > code,
+body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
   font-family: var(--font-monospace-override), Consolas, "Andale Mono", var(--font-text), monospace;
   font-size: 0.88em;
   background-color: var(--nf-code-bg);
@@ -306,21 +322,21 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-s
   border-radius: 4px;
   color: var(--nf-code-ink);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :not(pre) > code {
+body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :not(pre) > code {
   padding: 0.08em 0.38em;
   margin-inline: 0.1em;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
+body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
   padding: 0.06em 0.34em;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line:not(.cm-active) .cm-inline-code:not(.cm-formatting) {
+body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line:not(.cm-active) .cm-inline-code:not(.cm-formatting) {
   margin-inline: 0.06em;
 }
 
 /* Soft shadowless pill links (internal / unresolved / external) across Reading & Live Preview.
- * Only match resolved clickable links in CM6 (with a/.cm-underline); bare [0]/[&1] placeholders stay plain text. */
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):not(:has(img)),
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link:has(a, .cm-underline):not(:has(+ .external-link)), .cm-link.cm-underline:not(:has(+ .external-link))):not(.cm-formatting) {
+ * Only match resolved clickable links in CM6 (.cm-underline / a); bare [0]/[&1] placeholders stay plain text. */
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved),
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link > .cm-underline, .cm-link.cm-underline):not(.cm-formatting) {
   color: var(--nf-link-in);
   background-color: color-mix(in srgb, var(--nf-link-in) 8%, transparent);
   padding: 0.05em 0.34em;
@@ -328,20 +344,22 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-s
   text-decoration: none;
   transition: background-color 140ms ease, color 140ms ease;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):not(:has(img)) {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved) {
   margin-inline: 0.08em;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):not(:has(img)):hover,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link:has(a, .cm-underline):not(:has(+ .external-link)), .cm-link.cm-underline:not(:has(+ .external-link))):not(.cm-formatting):hover {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):hover,
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link > .cm-underline, .cm-link.cm-underline):not(.cm-formatting):hover {
   background-color: color-mix(in srgb, var(--nf-link-in) 15%, transparent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):not(.cm-underline):not(:has(a, .cm-underline)):not(:has(+ .external-link)) {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):not(.cm-underline) {
   color: var(--text-normal);
   background-color: transparent;
   padding: 0;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link, .cm-link) .cm-underline {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .cm-underline {
   color: inherit;
+  background-color: transparent;
+  padding: 0;
   text-decoration: none;
 }
 body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link.is-unresolved,
@@ -354,8 +372,8 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-s
   border-radius: 4px;
   text-decoration: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:not(:has(img)),
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):has(+ .external-link) {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link,
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting) > :is(a[href^="http"], a[target="_blank"]) {
   color: var(--nf-link-ext);
   background-color: color-mix(in srgb, var(--nf-link-ext) 9%, transparent);
   padding: 0.05em 0.34em;
@@ -364,10 +382,10 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-s
   background-image: none;
   transition: background-color 140ms ease, color 140ms ease;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:not(:has(img)) {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link {
   margin-inline: 0.08em;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:not(:has(img))::after {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link::after {
   content: "↗";
   display: inline-block;
   font-size: 0.72em;
@@ -375,48 +393,93 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-r
   opacity: 0.65;
   pointer-events: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:not(:has(img)):hover,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):has(+ .external-link):hover {
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:hover,
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting) > :is(a[href^="http"], a[target="_blank"]):hover {
   background-color: color-mix(in srgb, var(--nf-link-ext) 16%, transparent);
 }
 body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link + .external-link {
   color: var(--nf-link-ext);
   opacity: 0.65;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .callout,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-callout .callout {
+body:where(.nf-active).theme-light:not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] {
+  --callout-default: 79, 111, 138;
+  --callout-info: 79, 111, 138;
+  --callout-todo: 79, 111, 138;
+  --callout-tip: 68, 108, 88;
+  --callout-success: 68, 108, 88;
+  --callout-abstract: 68, 108, 88;
+  --callout-warning: 154, 109, 56;
+  --callout-question: 154, 109, 56;
+  --callout-fail: 158, 79, 86;
+  --callout-error: 158, 79, 86;
+  --callout-bug: 158, 79, 86;
+  --callout-example: 114, 85, 143;
+  --callout-quote: 103, 108, 109;
+}
+body:where(.nf-active).theme-dark:not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] {
+  --callout-default: 124, 163, 196;
+  --callout-info: 124, 163, 196;
+  --callout-todo: 124, 163, 196;
+  --callout-tip: 121, 176, 146;
+  --callout-success: 121, 176, 146;
+  --callout-abstract: 121, 176, 146;
+  --callout-warning: 204, 158, 99;
+  --callout-question: 204, 158, 99;
+  --callout-fail: 207, 122, 130;
+  --callout-error: 207, 122, 130;
+  --callout-bug: 207, 122, 130;
+  --callout-example: 177, 166, 201;
+  --callout-quote: 146, 153, 158;
+}
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .callout,
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .callout {
   background-color: var(--tp-quote-bg);
+  mix-blend-mode: normal;
   border: 0;
   border-inline-start: 3px solid rgb(var(--callout-color, 79, 92, 101));
   border-radius: 0 6px 6px 0;
   padding: 0.7em 1em;
   box-shadow: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .callout-title {
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-title {
   font-family: var(--font-interface);
+  font-size: 0.88em;
   font-weight: 600;
+  padding: 0;
+  gap: 6px;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox {
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-content {
+  color: var(--text-muted);
+  font-size: 0.96em;
+  padding: 0.35em 0 0;
+}
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-content > :first-child {
+  margin-top: 0;
+}
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-content > :last-child {
+  margin-bottom: 0;
+}
+body:where(.nf-active):not(.nf-proseCheckbox) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox {
   border-radius: 4px;
   border: 1.5px solid color-mix(in srgb, var(--text-muted) 72%, transparent);
   background-color: transparent;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox:hover {
+body:where(.nf-active):not(.nf-proseCheckbox) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox:hover {
   border-color: var(--interactive-accent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox:checked {
+body:where(.nf-active):not(.nf-proseCheckbox) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].task-list-item-checkbox:checked {
   background-color: var(--interactive-accent);
   border-color: var(--interactive-accent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(li.is-checked, .HyperMD-task-line[data-task="x"]) {
+body:where(.nf-active):not(.nf-proseCheckbox) .workspace-leaf-content[data-type="markdown"] :is(li.is-checked, .HyperMD-task-line[data-task="x"]) {
   color: var(--text-muted);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(.markdown-rendered hr, .markdown-source-view.mod-cm6 .hr hr) {
+body:where(.nf-active):not(.nf-proseHr) .workspace-leaf-content[data-type="markdown"] :is(.markdown-rendered hr, .markdown-source-view.mod-cm6 .hr hr) {
   border: 0;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--background-modifier-border) 18%, var(--background-modifier-border) 82%, transparent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered hr {
+body:where(.nf-active):not(.nf-proseHr) .workspace-leaf-content[data-type="markdown"] .markdown-rendered hr {
   margin-block: 1.8em;
 }
 body:where(.nf-active) :is(.markdown-preview-view, .markdown-source-view.mod-cm6 .cm-content) {
@@ -469,7 +532,7 @@ body.nf-active .markdown-rendered table tbody tr:last-child > td { border-bottom
   border-bottom: 0;
   padding-inline: max(40px, calc((100% - var(--file-line-width)) / 2));
 }
-:where(body.nf-active) .mod-root .workspace-leaf-content[data-type="markdown"]:has(.cm-gutters) > .view-header {
+:where(body.nf-active.nf-line-numbers) .mod-root .workspace-leaf-content[data-type="markdown"][data-mode="source"] > .view-header {
   padding-inline-start: max(40px, calc((100% - var(--file-line-width)) / 2 + 28px));
 }
 :where(body.nf-active) .view-header-title-container {
@@ -603,8 +666,8 @@ body:where(.nf-active).theme-dark {
   padding: 12px 12px 24px;
   background-color: var(--background-primary);
 }
-:where(body.nf-active) .workspace-leaf-content[data-type="file-explorer"] .nav-files-container > div:has(.tree-item),
-:where(body.nf-active) .workspace-leaf-content[data-type="outline"] .view-content > div:has(.tree-item) {
+:where(body.nf-active) .workspace-leaf-content[data-type="file-explorer"] .nav-files-container > div:not(.pane-empty),
+:where(body.nf-active) .workspace-leaf-content[data-type="outline"] .view-content > div:not(.pane-empty) {
   box-shadow: inset 1px 0 var(--tp-nav-rail);
 }
 
@@ -1105,37 +1168,37 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .b
 }
 
 /* Focus is temporary view state. Nothing is detached or written to a note. */
-body.tp-toolbar-enabled.tp-focus-mode :is(.titlebar,.tp-global-bar,.status-bar,.workspace-ribbon,.mod-left-split),
-body.tp-toolbar-enabled.tp-focus-mode:not(.tp-focus-outline) .mod-right-split,
-body.tp-toolbar-enabled.tp-focus-mode .workspace-tab-header-container,
-body.tp-toolbar-enabled.tp-focus-mode .tp-focus-leaf :is(.view-header,.inline-title,.metadata-container,.metadata-properties-heading,.embedded-backlinks,.cm-gutters),
-body.tp-toolbar-enabled.tp-focus-mode .mod-root .workspace-leaf-resize-handle {
-  display: none !important;
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode :is(.titlebar,.tp-global-bar,.status-bar,.workspace-ribbon,.mod-left-split),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode:not(.tp-focus-outline) .mod-right-split,
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .workspace-tab-header-container,
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .tp-focus-leaf :is(.view-header,.inline-title,.metadata-container,.metadata-properties-heading,.embedded-backlinks,.cm-gutters),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-root .workspace-leaf-resize-handle {
+  display: none;
 }
-body.tp-toolbar-enabled.tp-focus-mode .app-container {
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .app-container {
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100% !important;
-  padding-top: 0 !important;
-  margin-top: 0 !important;
+  height: 100%;
+  padding-top: 0;
+  margin-top: 0;
 }
 /* Preserve split/tab ancestry and native sizes for the instant we exit. */
-body.tp-toolbar-enabled.tp-focus-mode .mod-root .tp-focus-path > :is(.workspace-split,.workspace-tabs,.workspace-leaf):not(.tp-focus-path),
-body.tp-toolbar-enabled.tp-focus-mode .mod-root > :is(.workspace-split,.workspace-tabs,.workspace-leaf):not(.tp-focus-path) {
-  display: none !important;
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-root .tp-focus-path > :is(.workspace-split,.workspace-tabs,.workspace-leaf):not(.tp-focus-path),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-root > :is(.workspace-split,.workspace-tabs,.workspace-leaf):not(.tp-focus-path) {
+  display: none;
 }
 body.tp-toolbar-enabled.tp-focus-mode .mod-root .tp-focus-path {
-  flex: 1 1 0 !important;
-  width: 100% !important;
+  flex: 1 1 0;
+  width: 100%;
   min-width: 0;
   min-height: 0;
 }
 /* The original outline stays docked at the right; never cover the text. */
-body.tp-toolbar-enabled.tp-focus-mode .mod-right-split .workspace-tabs:not(:has([data-type="outline"])),
-body.tp-toolbar-enabled.tp-focus-mode .mod-right-split .workspace-leaf:not(:has([data-type="outline"])),
-body.tp-toolbar-enabled.tp-focus-mode .mod-right-split :is(.nav-header,.tp-panel-tools) {
-  display: none !important;
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-right-split .workspace-tabs:not(.tp-focus-outline-tabs),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-right-split .workspace-leaf:not(.tp-focus-outline-leaf),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-right-split :is(.nav-header,.tp-panel-tools) {
+  display: none;
 }
 :where(body.nf-active) .tp-focus-hotzone,
 :where(body.nf-active) .tp-focus-controls,
@@ -1155,7 +1218,7 @@ body.tp-toolbar-enabled.tp-focus-mode .tp-focus-trigger {
   top: 0;
   left: 0;
   right: 0;
-  height: 12px;
+  height: 24px;
   pointer-events: auto;
   -webkit-app-region: no-drag;
 }
@@ -1169,15 +1232,21 @@ body.tp-toolbar-enabled.tp-focus-mode .tp-focus-controls {
   padding: 4px 6px;
   border-radius: 6px;
   opacity: 0;
+  transform: translateY(-4px);
   background: var(--background-primary);
   border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
   box-shadow: none;
   pointer-events: auto;
-  transition: opacity 150ms ease;
+  transition: opacity 180ms ease 180ms, transform 180ms ease 180ms;
   -webkit-app-region: no-drag;
 }
-body.tp-toolbar-enabled.tp-focus-mode .tp-focus-hotzone:is(.tp-focus-peek, :has(.tp-focus-trigger:hover), :has(.tp-focus-controls:is(:hover, :focus-within))) .tp-focus-controls,
-body.tp-toolbar-enabled.tp-focus-mode .tp-focus-controls:is(:hover, :focus-within) { opacity: 1; }
+body.tp-toolbar-enabled.tp-focus-mode .tp-focus-hotzone.tp-focus-peek .tp-focus-controls,
+body.tp-toolbar-enabled.tp-focus-mode .tp-focus-trigger:hover + .tp-focus-controls,
+body.tp-toolbar-enabled.tp-focus-mode .tp-focus-controls:is(:hover, :focus-within) {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 150ms ease 0ms, transform 150ms ease 0ms;
+}
 body.tp-toolbar-enabled.tp-focus-mode .tp-focus-controls [aria-pressed="true"] {
   color: var(--text-accent);
   background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
@@ -1199,8 +1268,8 @@ body.tp-toolbar-enabled.tp-focus-mode .tp-focus-toast {
   pointer-events: none;
   transition: opacity 180ms ease;
 }
-body.tp-toolbar-enabled.tp-focus-mode.tp-focus-typewriter .tp-focus-leaf :is(.cm-content, .markdown-preview-sizer) {
-  padding-block: 42vh !important;
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-typewriter .tp-focus-leaf :is(.cm-sizer, .markdown-preview-sizer) {
+  padding-block: 42vh;
 }
 body.tp-toolbar-enabled.tp-focus-mode .tp-focus-leaf :is(.cm-scroller,.markdown-preview-view) {
   --scrollbar-thumb-bg: transparent;

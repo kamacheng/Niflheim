@@ -98,69 +98,76 @@ test('插件设置和主题方案不携带最近记录，置顶工具保留',()=
  assert.equal(Object.hasOwn(p.settingsModel||{},'recentDocuments'),false);assert.equal(Object.hasOwn(p.settingsModel||{},'recentDocumentTimes'),false);
  const build=fs.readFileSync(path.join(__dirname,'../build.cjs'),'utf8');assert.ok(build.includes("'recent-documents.js'"));
 });
-test('本机历史按绝对库路径生成完整键，Windows 不区分大小写',()=>{
- const m=model(),crypto=require('node:crypto');
- const key=crypto.createHash('sha256').update('d:\\库\\test','utf8').digest('hex');
- assert.equal(m.historyPath('D:\\库\\other\\..\\Test','win32',{LOCALAPPDATA:'C:\\Local'}),`C:\\Local\\Niflheim\\history\\${key}.json`);
- const lower=m.historyPath('/notes/test','linux',{},'/home/me'),upper=m.historyPath('/notes/Test','linux',{},'/home/me');
- assert.notEqual(lower,upper);assert.match(lower,/^\/home\/me\/\.local\/state\/Niflheim\/history\/[a-f0-9]{64}\.json$/);
- assert.throws(()=>m.historyPath(''));
+test('本机历史通过 Obsidian loadLocalStorage/saveLocalStorage 按库持久化，接口缺失时安全报错',()=>{
+ const m=model();
+ assert.equal(m.STORAGE_KEY,'niflheim-recent-documents');
+ assert.throws(()=>m.openHistory({}));
+ const bag=new Map();
+ const app={loadLocalStorage:k=>bag.has(k)?structuredClone(bag.get(k)):null,saveLocalStorage:(k,v)=>bag.set(k,structuredClone(v))};
+ const store=m.openHistory(app);
+ assert.equal(store.initial,null);
+ store.write({recentDocuments:['A/note.md'],recentDocumentTimes:{'A/note.md':12345}});
+ assert.deepEqual(bag.get(m.STORAGE_KEY),{recentDocuments:['A/note.md'],recentDocumentTimes:{'A/note.md':12345}});
 });
-function storageFixture(t){
- const dir=fs.mkdtempSync(path.join(__dirname,'.history-test-')),file=path.join(dir,'local.json');
- t.after(()=>{for(const name of fs.readdirSync(dir))fs.unlinkSync(path.join(dir,name));fs.rmdirSync(dir);});
+function storageFixture(){
+ const bag=new Map();
  const plugin=new (runtime())(),notices=[],settings=[];
- plugin.app={vault:{}};plugin.saveData=async data=>{settings.push(structuredClone(data));};
- const load=data=>model().loadHistory(plugin,data,class {constructor(text){notices.push(text);}},()=>file);
- return {file,dir,plugin,notices,settings,load,read:()=>JSON.parse(fs.readFileSync(file,'utf8'))};
+ plugin.app={
+   vault:{},
+   loadLocalStorage:key=>bag.has(key)?structuredClone(bag.get(key)):null,
+   saveLocalStorage:(key,value)=>bag.set(key,structuredClone(value))
+ };
+ plugin.saveData=async data=>{settings.push(structuredClone(data));};
+ const load=data=>model().loadHistory(plugin,data,class {constructor(text){notices.push(text);}});
+ return {bag,plugin,notices,settings,load,read:()=>bag.get(model().STORAGE_KEY)};
 }
-test('旧历史成功落盘之后才清理设置，本机历史包括空列表均优先，反复加载不再改写设置',async t=>{
- const f=storageFixture(t),prefs={lineHeight:1.9,savedPresets:[{name:'A'}],toolbarPrefs:{pinned:['x']},extra:'untouched'};
+test('旧历史成功落盘之后才清理设置，本机历史包括空列表均优先，反复加载不再改写设置',async()=>{
+ const f=storageFixture(),prefs={lineHeight:1.9,savedPresets:[{name:'A'}],toolbarPrefs:{pinned:['x']},extra:'untouched'};
  const old={recentDocuments:['A/note.md'],recentDocumentTimes:{'A/note.md':12345}};
  const history=await f.load({...prefs,...old});assert.deepEqual(f.read(),old);assert.deepEqual(f.settings,[prefs]);
  history.write({recentDocuments:[],recentDocumentTimes:{}});
  const again=await f.load({...prefs,...old});assert.deepEqual(again.recentDocuments,[]);assert.deepEqual(f.read(),{recentDocuments:[],recentDocumentTimes:{}});
- await f.load(prefs);assert.equal(f.settings.length,2);assert.deepEqual(f.notices,[]);assert.deepEqual(fs.readdirSync(f.dir),['local.json']);
+ await f.load(prefs);assert.equal(f.settings.length,2);assert.deepEqual(f.notices,[]);
 });
-test('本机历史损坏时保留原文件和未迁出的旧设置，正常重载后恢复',async t=>{
- const f=storageFixture(t),legacy={recentDocuments:['current.md']};fs.writeFileSync(f.file,'broken');
+test('本机历史损坏时保留原记录和未迁出的旧设置，正常重载后恢复',async()=>{
+ const f=storageFixture(),legacy={recentDocuments:['current.md']};f.bag.set(model().STORAGE_KEY,'broken');
  const history=await f.load(legacy);assert.equal(history.write,undefined);assert.equal(f.settings.length,0);assert.equal(f.notices.length,1);
- assert.throws(()=>f.plugin.settingsData({},[]));assert.equal(fs.readFileSync(f.file,'utf8'),'broken');
- fs.unlinkSync(f.file);await f.load(legacy);assert.deepEqual(f.read(),{recentDocuments:['current.md'],recentDocumentTimes:{}});
+ assert.throws(()=>f.plugin.settingsData({},[]));assert.equal(f.bag.get(model().STORAGE_KEY),'broken');
+ f.bag.delete(model().STORAGE_KEY);await f.load(legacy);assert.deepEqual(f.read(),{recentDocuments:['current.md'],recentDocumentTimes:{}});
  assert.doesNotThrow(()=>f.plugin.settingsData({},[]));assert.deepEqual(f.settings,[{}]);
 });
-test('已成功迁移但设置清理失败时仍保留本机历史，下次重试不会用旧记录覆盖新访问',async t=>{
- const f=storageFixture(t),legacy={recentDocuments:['current.md']},save=f.plugin.saveData;f.plugin.saveData=async()=>{throw new Error('disk');};
+test('已成功迁移但设置清理失败时仍保留本机历史，下次重试不会用旧记录覆盖新访问',async()=>{
+ const f=storageFixture(),legacy={recentDocuments:['current.md']},save=f.plugin.saveData;f.plugin.saveData=async()=>{throw new Error('disk');};
  const history=await f.load(legacy);assert.equal(f.notices.length,1);assert.deepEqual(f.read().recentDocuments,['current.md']);
  history.write({recentDocuments:['B/note.md'],recentDocumentTimes:{}});f.plugin.saveData=save;
  assert.deepEqual((await f.load(legacy)).recentDocuments,['B/note.md']);assert.deepEqual(f.settings,[{}]);
 });
-test('文件被其他写入方改动后，不允许旧实例覆盖',async t=>{
- const f=storageFixture(t),old=await f.load({recentDocuments:['A/note.md']}),current=await f.load({});
+test('记录被其他写入方改动后，不允许旧实例覆盖',async()=>{
+ const f=storageFixture(),old=await f.load({recentDocuments:['A/note.md']}),current=await f.load({});
  current.write({recentDocuments:['B/note.md'],recentDocumentTimes:{}});
  assert.throws(()=>old.write({recentDocuments:[],recentDocumentTimes:{}}));assert.deepEqual(f.read().recentDocuments,['B/note.md']);
- assert.deepEqual(fs.readdirSync(f.dir),['local.json']);
 });
-test('本机目录不可创建时设置中的历史不删除，首次启动没有旧历史时仍可调外观',async t=>{
- const f=storageFixture(t),legacy={recentDocuments:['current.md']};
- const locate=()=>path.join(f.file,'blocked.json');
- fs.writeFileSync(f.file,'untouched');
+test('本机存储不可写时设置中的历史不删除，首次启动没有旧历史时仍可调外观',async()=>{
+ const f=storageFixture(),legacy={recentDocuments:['current.md']};
+ f.plugin.app.saveLocalStorage=()=>{throw new Error('quota');};
  const Notice=class {constructor(text){f.notices.push(text);}};
- const old=await model().loadHistory(f.plugin,legacy,Notice,locate);
+ const old=await model().loadHistory(f.plugin,legacy,Notice);
  assert.equal(old.write,undefined);assert.throws(()=>f.plugin.settingsData({},[]));
  assert.deepEqual(f.settings,[]);assert.deepEqual(old.recentDocuments,legacy.recentDocuments);
- const fresh=await model().loadHistory(f.plugin,null,Notice,locate);
- assert.doesNotThrow(()=>f.plugin.settingsData({},[]));assert.equal(fs.readFileSync(f.file,'utf8'),'untouched');
+ const fresh=await model().loadHistory(f.plugin,null,Notice);
+ assert.doesNotThrow(()=>f.plugin.settingsData({},[]));
  assert.equal(fresh.recentDocuments,undefined);
 });
-test('插件载入、访问、保存外观与卸载分别只写入对应文件',async t=>{
- const store=storageFixture(t),f=fixture(),app=f.plugin.app,settings=store.settings;
+test('插件载入、访问、保存外观与卸载分别只写入对应存储',async()=>{
+ const store=storageFixture(),f=fixture(),app=f.plugin.app,settings=store.settings;
+ app.loadLocalStorage=store.plugin.app.loadLocalStorage;
+ app.saveLocalStorage=store.plugin.app.saveLocalStorage;
  app.vault.configDir='.obsidian';app.vault.adapter={exists:async()=>false};
  let ready;app.workspace.onLayoutReady=fn=>{ready=fn;};
  app.workspace.getLeftLeaf=()=>null;
  const Notice=class {constructor(text){store.notices.push(text);}};
  const P=runtime({
-   RecentDocuments:{...model(),loadHistory:(p,data,notice)=>model().loadHistory(p,data,notice,()=>store.file)},
+   RecentDocuments:model(),
    createSharedProfile:require('../src/shared-profile.js'),
    require:()=>({Plugin:class{},ItemView:class{},Notice}),document:f.document,
    createFocusMode:()=>({destroy(){}}),cancelAnimationFrame:()=>{}

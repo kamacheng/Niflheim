@@ -26,10 +26,10 @@ Open **Settings → Community plugins → Browse**, search for **Niflheim**, ins
 
 ## Storage
 
-Offline only — zero network requests, no remote fonts, and never modifies notes.
+Offline only — zero network requests, no remote fonts, no direct filesystem access, and never modifies notes.
 
-- **Settings**: `data.json` in the plugin folder; optional `profile.json` written only on request.
-- **Recent documents (outside vault)**: stored per vault by hashed path in `%LOCALAPPDATA%\Niflheim\history\` (Windows), `~/Library/Application Support/Niflheim/history/` (macOS), or `$XDG_STATE_HOME/Niflheim/history/` (Linux) so device-local history stays out of vault sync.
+- **Settings**: `data.json` in the plugin folder; optional `profile.json` written via Obsidian's vault API only on request.
+- **Recent documents**: stored per vault via Obsidian's device-local storage (`app.saveLocalStorage`) so device-local history stays out of vault sync.
 
 ## License
 

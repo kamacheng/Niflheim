@@ -64,11 +64,12 @@ test('the default 18px only applies without a vault or per-device font size, inc
   const plugin=new ctx.module.exports();
   plugin.settings=model.initialSettings();
   plugin.applyThemeOverrides=()=>{};
-  for(const [vault,local,book] of [[undefined,null,true],[undefined,22,false],[undefined,16,false],[24,null,false],[16,18,false],[null,null,true]]){
-    plugin.app={vault:{getConfig(key){assert.equal(key,'baseFontSize');return vault;}},
+  for(const [vault,local,book,lineNumbers] of [[undefined,null,true,false],[undefined,22,false,true],[undefined,16,false,false],[24,null,false,true],[16,18,false,false],[null,null,true,true]]){
+    plugin.app={vault:{getConfig(key){assert.ok(key==='baseFontSize'||key==='showLineNumber');return key==='showLineNumber'?lineNumbers:vault;}},
       loadLocalStorage(key){assert.equal(key,'base-font-size');return local;}};
     plugin.applySettings();
     assert.equal(classes.has('nf-book-size'),book);
+    assert.equal(classes.has('nf-line-numbers'),lineNumbers);
   }
 });
 test('every adjustable typography and palette field has a matching static CSS selector',()=>{

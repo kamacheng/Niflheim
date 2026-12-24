@@ -39,10 +39,10 @@ test('D2 global bar exposes vault and compact right actions without duplicate ti
   assert.deepEqual(p.calls,['app:toggle-left-sidebar','vault-list','focus','settings','app:toggle-right-sidebar']);
   assert.ok(P.headerWidths(0,0,1400).left>=160);assert.ok(P.headerWidths(0,0,1400).right>=160);
 });
-test('vault name opens only the inline vault list with menu semantics',()=>{
+test('vault name opens the native Obsidian vault switcher with dialog semantics',()=>{
   const {p}=fixture();p.makeBar();p.openSideMenu=()=>assert.fail('No aggregate menu');p.showActionMenu=()=>assert.fail('No intermediate menu');
   p.vaultButton.click();assert.deepEqual(p.calls,['vault-list']);
-  assert.equal(p.vaultButton.getAttribute('aria-label'),'切换知识库');assert.equal(p.vaultButton.getAttribute('aria-haspopup'),'menu');assert.equal(p.vaultButton.getAttribute('aria-expanded'),'false');
+  assert.equal(p.vaultButton.getAttribute('aria-label'),'切换知识库');assert.equal(p.vaultButton.getAttribute('aria-haspopup'),'dialog');
 });
 test('D2 matches streamlined topbar: focus icon, labelled settings and sidebar toggle',()=>{
   const {p}=fixture();p.makeBar();

@@ -235,7 +235,7 @@ const ThemeSettingsModel = (() => {
   }
 ].map(p => Object.freeze({...p, settings: Object.freeze(p.settings)})));
   const GROUPS = [
-    ['typography','正文排版'],['headings','标题'],['colors','配色'],['sidebar','侧栏通用'],['files','文件列表'],['outline','目录'],['tabs','顶栏与标签'],['focus','专注模式']
+    ['typography','正文排版'],['prose','正文元素'],['headings','标题'],['colors','配色'],['sidebar','侧栏通用'],['files','文件列表'],['outline','目录'],['tabs','顶栏与标签'],['focus','专注模式']
   ].map(([id,label])=>({id,label}));
   const fields=[];
   const number=(key,group,label,description,min,max,step,unit,suggested,extra={})=>fields.push({key,group,label,description,type:'number',defaultValue:null,min,max,step,unit,suggested,...extra});
@@ -246,6 +246,11 @@ const ThemeSettingsModel = (() => {
   number('paragraphSpacing','typography','阅读段落间距','仅作用于阅读视图',0,64,2,'px',18,{advanced:true});
   number('pagePaddingX','typography','页面左右留白','',8,100,2,'px',40);
   number('pagePaddingY','typography','页面上下留白','',0,100,2,'px',32,{advanced:true});
+  boolean('proseCodeBlock','prose','代码块纸感','柔和纸面衬底、完整细边框与轻量化语言角标');
+  boolean('proseInlineCode','prose','行内代码胶囊','柔和底色与青灰字色，保持行高稳定');
+  boolean('proseCallout','prose','Callout 轻竖线','柔和纸面衬底与 3px 低饱和语义竖线，与引用块协同');
+  boolean('proseCheckbox','prose','方圆任务复选框','4px 圆角方框与柔和完成态');
+  boolean('proseHr','prose','渐隐细分割线','1px 两端渐隐水平分割线');
   boolean('headingRail','headings','标题装饰竖线','');
   boolean('headingLabel','headings','标题等级角标','显示 h1–h6 轻角标，不写入正文');
   const sizes=[1.8,1.5,1.278,1.16,1.07,1];
@@ -333,7 +338,7 @@ const ThemeSettingsModel = (() => {
     const values = new Map();
     const settings = normalizeSettings(input);
     for (const field of fields) {
-      if (!['headings','typography','colors','focus'].includes(field.group)) continue;
+      if (!['headings','typography','prose','colors','focus'].includes(field.group)) continue;
       if (field.group === 'focus' && field.type === 'boolean') continue;
       const value = settings[field.key];
       if (value === null || value === true) continue;

@@ -112,6 +112,10 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       this.hide();
       const scroller = mount.closest?.('.vertical-tab-content') || this.containerEl || mount;
       this.scrollHost = scroller;
+      if (scroller?.classList?.contains('vertical-tab-content')) {
+        scroller.classList.add('tp-settings-host');
+        this.hostEl = scroller;
+      }
       if (this.root) this.pageScroll.set(this.activePage, scroller.scrollTop);
       mount.replaceChildren();
       this.refreshers.clear();
@@ -190,6 +194,20 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         .setDesc(t('未指定时默认霞鹜文楷 · 18 px'));
       this.button(appearance.controlEl, t('原生外观设置'), () => this.plugin.openAppearance());
       this.renderFieldSet(typoSection, typoFields, 'typography', t('更多排版微调'));
+
+      const proseFields = model.fields.filter(field => field.group === 'prose');
+      const proseSection = this.element(panel, 'section', undefined, 'tp-settings-group');
+      proseSection.dataset.settingsGroup = 'prose';
+      const proseHead = new Setting(proseSection)
+        .setName(t('正文元素样式'))
+        .setDesc(t('可按需独立开关 5 类正文纸感元素，关闭后还原 Obsidian 原生样式。'))
+        .setHeading();
+      this.button(proseHead.controlEl, t('恢复本组'), async () => {
+        const pending = this.plugin.resetGroup('prose');
+        for (const field of proseFields) this.refreshers.get(field.key)?.();
+        await pending;
+      });
+      for (const field of proseFields) this.renderField(proseSection, field);
 
       const headFields = model.fields.filter(field => field.group === 'headings');
       const headSection = this.element(panel, 'section', undefined, 'tp-settings-group');
@@ -378,9 +396,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         const run = async action => {
           if (!live()) return;
           this.previewMode = mode;
+          this.colorMode = mode;
+          this.updateMode();
           const current = ++revision;
           saveState = t(' · 正在保存…');
           const pending = action();
+          this.plugin.switchColorScheme?.(mode);
           this.refreshAll();
           try {
             await pending;
@@ -405,7 +426,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           const check = this.element(button, 'span', '', 'tp-palette-check');
           check.setAttribute('aria-hidden', 'true');
           const swatches = this.element(button, 'span', undefined, 'tp-palette-swatches');
-          for (const suffix of ['Background', 'Text', 'Accent']) {
+          for (const suffix of ['Background', 'Surface', 'Text', 'Accent']) {
             const key = prefix + suffix;
             const swatch = this.element(swatches, 'span', undefined, 'tp-palette-swatch');
             setCss(swatch, { '--tp-swatch-color': palette.settings[key] });
@@ -635,6 +656,8 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
 
     hide() {
       this.paletteViewToken = (this.paletteViewToken || 0) + 1;
+      this.hostEl?.classList.remove('tp-settings-host');
+      this.hostEl = null;
       this.focusVisibilityCleanup?.();
       this.focusVisibilityCleanup = null;
       for (const dispose of this.nativeTrackingCleanups) dispose();
@@ -707,6 +730,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         resetBtn.classList.toggle('is-default', isDefault);
       };
       if (field.type === 'number') {
+        controls.classList.add('tp-settings-controls-number');
         const slider = this.element(controls, 'input', undefined, 'tp-settings-slider');
         slider.type = 'range';
         const input = this.element(controls, 'input', undefined, 'tp-settings-number');

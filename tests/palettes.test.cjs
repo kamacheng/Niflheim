@@ -11,7 +11,7 @@ function uiFixture(){
   class Setting{
     constructor(parent){this.settingEl=parent.appendChild(document.createElement('div'));this.controlEl=this.settingEl.appendChild(document.createElement('div'));this.descEl=this.settingEl.appendChild(document.createElement('div'));}
     setName(name){this.settingEl.dataset.name=name;return this;}setDesc(text){this.descEl.textContent=text;return this;}setHeading(){return this;}
-    addToggle(fn){const t={toggleEl:this.controlEl.appendChild(document.createElement('input')),setValue(v){this.toggleEl.checked=v;this.changed?.(v);return this;},setDisabled(v){this.toggleEl.disabled=v;return this;},onChange(fn){this.changed=fn;return this;}};fn(t);return this;}
+    addToggle(fn){const input=this.controlEl.appendChild(document.createElement('input'));input.type='checkbox';const t={toggleEl:input,setValue(v){this.toggleEl.checked=v;this.changed?.(v);return this;},setDisabled(v){this.toggleEl.disabled=v;return this;},onChange(fn){this.changed=fn;return this;}};input.addEventListener('change',()=>t.changed?.(input.checked));fn(t);return this;}
   }
   class PluginSettingTab{constructor(app){this.app=app;this.containerEl=document.querySelector('#settings');}}
   const context={module:{exports:{}},document};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/settings-ui.js'),'utf8'),context);
@@ -94,7 +94,7 @@ test('stopped and hidden color reset controls cannot change settings',async()=>{
 });
 
 test('settings top color cards apply, synchronize fields and selection, and restore graphite white and night slate without writes at opening',async()=>{
-  const {p,tab,dom,q,all,change,tick}=uiFixture();
+  const {p,tab,dom,document,q,all,change,tick}=uiFixture();
   tab.display();tab.showPage('colors');
   assert.equal(all('button[data-palette-id][data-palette-mode="light"]').length,8);
   assert.equal(all('button[data-palette-id][data-palette-mode="dark"]').length,4);
@@ -102,7 +102,7 @@ test('settings top color cards apply, synchronize fields and selection, and rest
   assert.ok(q('.tp-settings-nav').compareDocumentPosition(q('.tp-palette-grid')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.equal(all('[data-palette-id][aria-pressed="true"]').length,0);
   assert.match(q('.tp-palette-status').textContent,/基础配色/);
-  assert.equal(all('.tp-palette-swatch').length,36);
+  assert.equal(all('.tp-palette-swatch').length,48);
   const card=q('[data-palette-id="rose-ash"]');card.click();
   assert.equal(model.colorPaletteId(p.settings),'rose-ash');
   assert.equal(card.getAttribute('aria-pressed'),'true');
@@ -110,14 +110,21 @@ test('settings top color cards apply, synchronize fields and selection, and rest
   for(const field of model.fields.filter(f=>f.mode==='light'))assert.equal(q(`[data-setting-key="${field.key}"] .tp-settings-hex`).value,p.settings[field.key]);
   await tick();assert.equal(p.saves,1);
   // Dark palette selection updates only dark fields and preserves light palette.
+  const executed=[];
+  p.app.commands={executeCommandById(id){executed.push(id);if(id==='theme:use-dark')document.body.classList.replace('theme-light','theme-dark');if(id==='theme:use-light')document.body.classList.replace('theme-dark','theme-light');return true;}};
+  p.switchColorScheme=mode=>{const current=document.body.classList.contains('theme-dark')?'dark':'light';if(current===mode)return false;return p.app.commands.executeCommandById(mode==='dark'?'theme:use-dark':'theme:use-light');};
   const darkCard=q('[data-palette-id="ink-pine"]');darkCard.click();
   assert.equal(model.darkPaletteId(p.settings),'ink-pine');
   assert.equal(model.colorPaletteId(p.settings),'rose-ash');
   assert.equal(darkCard.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(executed,['theme:use-dark']);
   await tick();
   q('[data-dark-palette-reset]').click();await tick();
   assert.equal(model.darkPaletteId(p.settings),'night-slate');
   assert.equal(model.colorPaletteId(p.settings),'rose-ash');
+  assert.deepEqual(executed,['theme:use-dark']);
+  card.click();await tick();
+  assert.deepEqual(executed,['theme:use-dark','theme:use-light']);
   change(q('[data-setting-key="lightHeading2"] .tp-settings-hex'),'#123456');await tick();
   assert.match(q('.tp-palette-status').textContent,/自定义/);assert.equal(card.getAttribute('aria-pressed'),'false');
   card.click();await tick();
@@ -282,4 +289,44 @@ test('eight built-in light palettes apply exact colors and reset only light colo
   assert.equal(model.normalizeSettings({}).lightSurface,null);
   assert.equal(model.normalizeSettings({}).lightBorder,null);
   assert.equal(JSON.stringify(model.BUILTIN_PALETTES).includes('D:'),false);
+});
+
+test('prose element switches render on typography tab, toggle body flags, and switchColorScheme invokes Obsidian theme commands', async () => {
+  const {p,tab,dom,q,all,tick}=uiFixture();
+  tab.display();
+  tab.showPage('typography');
+  const proseGroup=q('[data-settings-group="prose"]');
+  assert.ok(proseGroup);
+  const keys=['proseCodeBlock','proseInlineCode','proseCallout','proseCheckbox','proseHr'];
+  for(const key of keys){
+    const row=proseGroup.querySelector(`[data-setting-key="${key}"]`);
+    assert.ok(row,`missing prose switch: ${key}`);
+    const input=row.querySelector('input[type="checkbox"]');
+    assert.equal(input.checked,true);
+  }
+  const calloutToggle=proseGroup.querySelector('[data-setting-key="proseCallout"] input[type="checkbox"]');
+  calloutToggle.checked=false;
+  calloutToggle.dispatchEvent(new dom.window.Event('change'));
+  await tick();
+  assert.equal(p.settings.proseCallout,false);
+  proseGroup.querySelector('button').click();
+  await tick();
+  assert.equal(p.settings.proseCallout,true);
+
+  const dom2=new JSDOM('<body class="theme-light tp-toolbar-enabled"></body>');
+  const calls=[];
+  const ctx={module:{exports:{}},ThemeSettingsModel:model,ToolbarModel:require('../src/toolbar-model.js'),createPersonalSettings:()=>class{},require:()=>({Plugin:class{}}),document:dom2.window.document,window:dom2.window,cancelAnimationFrame(){}};
+  require('./helpers/load-plugin.cjs')(ctx);
+  const real=new ctx.module.exports();
+  Object.assign(real,{settings:{...model.DEFAULTS,proseCallout:false},stopped:false,app:{workspace:{trigger(){}},commands:{executeCommandById(id){calls.push(id);if(id==='theme:use-dark')dom2.window.document.body.classList.replace('theme-light','theme-dark');if(id==='theme:use-light')dom2.window.document.body.classList.replace('theme-dark','theme-light');return true;}}}});
+  real.applyThemeOverrides();
+  assert.equal(dom2.window.document.body.classList.contains('nf-proseCallout'),true);
+  assert.equal(dom2.window.document.body.classList.contains('nf-proseCodeBlock'),false);
+  assert.equal(real.switchColorScheme('light'),false);
+  assert.equal(real.switchColorScheme('dark'),true);
+  assert.equal(real.switchColorScheme('dark'),false);
+  assert.equal(real.switchColorScheme('light'),true);
+  assert.deepEqual(calls,['theme:use-dark','theme:use-light']);
+  dom2.window.close();
+  dom.window.close();
 });

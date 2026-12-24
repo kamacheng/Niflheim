@@ -1,6 +1,7 @@
 /* Recent Markdown documents: native sidebar view, no note writes. */
 const RecentDocuments = (() => {
   const TYPE = 'niflheim-recent-documents';
+  const STORAGE_KEY = 'niflheim-recent-documents';
   const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
     ? NiflheimI18n.t(key, values)
     : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
@@ -39,18 +40,6 @@ const RecentDocuments = (() => {
   function normalizeTimes(paths, times) {
     return Object.fromEntries(paths.filter(path => Number.isFinite(times?.[path]) && times[path] > 0 && times[path] <= 8640000000000000).map(path => [path, times[path]]));
   }
-  function historyPath(base, platform = process.platform, env = process.env, home = require('node:os').homedir()) {
-    if (typeof base !== 'string' || !base) throw new Error(t('无法识别本机仓库目录'));
-    const windows = platform === 'win32';
-    const path = windows ? require('node:path').win32 : require('node:path').posix;
-    const absolute = path.resolve(base);
-    const key = require('node:crypto').createHash('sha256').update(windows ? absolute.toLowerCase() : absolute, 'utf8').digest('hex');
-    const root = windows ? env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
-      : platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
-      : env.XDG_STATE_HOME || path.join(home, '.local', 'state');
-    if (!path.isAbsolute(root)) throw new Error(t('本机存储目录必须为绝对路径'));
-    return path.join(root, 'Niflheim', 'history', key + '.json');
-  }
   function validateHistory(data) {
     const paths = data?.recentDocuments, times = data?.recentDocumentTimes;
     if (!Array.isArray(paths) || !paths.every(p => typeof p === 'string') ||
@@ -60,48 +49,45 @@ const RecentDocuments = (() => {
     }
     return {recentDocuments: paths, recentDocumentTimes: times};
   }
-  // At most twenty entries. Publish complete snapshots in one filesystem operation,
-  // with no outstanding asynchronous writes when Obsidian reloads the plugin.
-  function openHistory(file) {
-    const fs = require('node:fs'), folder = require('node:path').dirname(file);
-    let previous = null;
-    try { previous = fs.readFileSync(file, 'utf8'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-    const initial = previous === null ? null : validateHistory(JSON.parse(previous.replace(/^\uFEFF/, '')));
+  // At most twenty entries. Persisted per vault via Obsidian's device-local storage,
+  // keeping history out of vault sync without direct filesystem access.
+  function openHistory(app, key = STORAGE_KEY) {
+    if (typeof app?.loadLocalStorage !== 'function' || typeof app?.saveLocalStorage !== 'function') {
+      throw new Error(t('当前版本不支持本机存储接口'));
+    }
+    const readRaw = () => {
+      const stored = app.loadLocalStorage(key);
+      if (stored == null) return null;
+      return typeof stored === 'string' ? JSON.parse(stored.replace(/^\uFEFF/, '')) : stored;
+    };
+    const initialRaw = readRaw();
+    const initial = initialRaw === null ? null : validateHistory(initialRaw);
+    let previous = initial === null ? null : JSON.stringify(initial);
     function write(snapshot) {
-      const next = JSON.stringify(validateHistory(snapshot), null, 2) + '\n';
-      fs.mkdirSync(folder, {recursive: true, mode: 0o700});
-      const temp = file + '.' + require('node:crypto').randomBytes(8).toString('hex') + '.tmp';
-      const fd = fs.openSync(temp, 'wx', 0o600);
-      try {
-        try { fs.writeFileSync(fd, next, 'utf8'); }
-        finally { fs.closeSync(fd); }
-        // Another plugin instance or a deployment may have changed this vault.
-        const changed = previous === null ? fs.existsSync(file) : fs.readFileSync(file, 'utf8') !== previous;
-        if (changed) throw new Error(t('最近文档已由其他实例修改'));
-        fs.renameSync(temp, file);
-        previous = next;
-      } catch (error) {
-        try { fs.unlinkSync(temp); } catch { /* Preserve the original write error. */ }
-        throw error;
-      }
+      const clean = validateHistory(snapshot);
+      const next = JSON.stringify(clean);
+      const currentRaw = readRaw();
+      const current = currentRaw === null ? null : JSON.stringify(validateHistory(currentRaw));
+      if (current !== previous) throw new Error(t('最近文档已由其他实例修改'));
+      app.saveLocalStorage(key, clean);
+      previous = next;
     }
     return {initial, write};
   }
-  async function loadHistory(plugin, data, Notice, locate = historyPath) {
+  async function loadHistory(plugin, data, Notice, open = openHistory) {
     const legacy = !!data && (Object.hasOwn(data, 'recentDocuments') || Object.hasOwn(data, 'recentDocumentTimes'));
     const {recentDocuments, recentDocumentTimes = {}, ...settings} = data || {};
     plugin.historyMigrationBlocked = false;
     let store, snapshot;
     try {
-      store = openHistory(locate(plugin.app.vault?.adapter?.getBasePath?.()));
+      store = open(plugin.app, STORAGE_KEY);
       snapshot = store.initial;
       if (!snapshot && legacy) {
         snapshot = validateHistory({recentDocuments, recentDocumentTimes});
         store.write(snapshot);
       }
     } catch {
-      // A corrupt / inaccessible local file must never look like a first run.
+      // A corrupt / inaccessible local record must never look like a first run.
       plugin.historyMigrationBlocked = legacy;
       new Notice(t(legacy ? '最近文档未迁移，已保留旧设置。请检查本机历史文件及权限后重新加载插件。'
         : '本机最近文档无法读取，暂时仅在内存中记录。请检查文件及权限后重新加载插件。'));
@@ -439,6 +425,6 @@ const RecentDocuments = (() => {
     plugin.registerView(TYPE, leaf => new RecentView(leaf));
     return controller;
   }
-  return {TYPE, normalize, visit, rename, remove, formatTime, historyPath, loadHistory, create};
+  return {TYPE, STORAGE_KEY, normalize, visit, rename, remove, formatTime, openHistory, loadHistory, create};
 })();
 module.exports = RecentDocuments;

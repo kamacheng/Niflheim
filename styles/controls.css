@@ -260,7 +260,7 @@ body .modal.tp-launcher-modal .tp-launcher-pin { flex: 0 0 34px; align-self: cen
 
 /* Keep top breathing room inside the scroll content, not the scrollport:
    sticky top:0 must meet the viewport edge rather than leaving a see-through gap. */
-.vertical-tab-content:has(> .tp-settings-center) {
+.vertical-tab-content.tp-settings-host {
   padding-top: 0;
 }
 .tp-settings-center {
@@ -360,7 +360,7 @@ body .modal.tp-launcher-modal .tp-launcher-pin { flex: 0 0 34px; align-self: cen
   max-width: 100%;
 }
 
-.tp-settings-center .tp-settings-controls:has(.tp-settings-slider) {
+.tp-settings-center .tp-settings-controls.tp-settings-controls-number {
   display: grid;
   grid-template-columns: 84px 76px 24px auto;
   gap: 6px;
@@ -476,12 +476,12 @@ body .modal.tp-launcher-modal .tp-launcher-pin { flex: 0 0 34px; align-self: cen
     justify-content: flex-start;
   }
 
-  .tp-settings-center .tp-settings-controls:has(.tp-settings-slider) {
+  .tp-settings-center .tp-settings-controls.tp-settings-controls-number {
     grid-template-columns: minmax(0, 1fr) 76px 24px;
     width: 100%;
   }
 
-  .tp-settings-center .tp-settings-controls:has(.tp-settings-slider) > button {
+  .tp-settings-center .tp-settings-controls.tp-settings-controls-number > button {
     grid-column: 1 / -1;
     justify-self: end;
   }

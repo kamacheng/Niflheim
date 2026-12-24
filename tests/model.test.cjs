@@ -46,6 +46,20 @@ test('decoration, heading and paragraph settings are scoped to note content',()=
  assert.match(css,/\.HyperMD-header-2 \.cm-header-2 \{ font-weight: 800/);
  assert.match(css,/::before.*display: none/);assert.doesNotMatch(css,/inline-title|nav-files-container|padding-block/);
 });
+test('prose element switches default to true, emit disable flags only when false, and reset independently',()=>{
+ const keys=['proseCodeBlock','proseInlineCode','proseCallout','proseCheckbox','proseHr'];
+ const defaults=model.normalizeSettings({});
+ for(const k of keys){
+   assert.equal(defaults[k],true);
+   assert.equal(model.appearanceValues(defaults).has(k),false);
+   assert.equal(model.appearanceValues({[k]:false}).get(k),'');
+ }
+ const mutated=model.normalizeSettings({proseCallout:false,proseHr:false,lineHeight:2.1});
+ const reset=model.resetGroup(mutated,'prose');
+ assert.equal(reset.proseCallout,true);
+ assert.equal(reset.proseHr,true);
+ assert.equal(reset.lineHeight,2.1);
+});
 test('an unloaded settings page cannot persist stale changes',async()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),sandbox={module:{exports:{}},require(name){assert.equal(name,'obsidian');return {Plugin:class{},PluginSettingTab:class{}};}};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),sandbox);

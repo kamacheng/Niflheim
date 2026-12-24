@@ -44,15 +44,18 @@ for (const name of ['main.js', 'manifest.json', 'styles.css']) {
 const bundle = readText('main.js');
 assert(!/\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b/.test(bundle), 'Bundle must not use unsafe HTML injection APIs');
 assert(!/\b(?:eval\s*\(|new\s+Function\b)/.test(bundle), 'Bundle must not use dynamic code evaluation');
+assert(!/\bnode:fs\b|\bipcRenderer\b|\bipcMain\b/.test(bundle), 'Bundle must not access raw fs or Electron IPC');
 
 const css = readText('styles.css');
 assert(!/@font-face|@import|url\(\s*["']?https?:/i.test(css), 'Stylesheet must not load remote fonts or URLs');
+assert(!/!important\b/.test(css), 'Stylesheet must avoid !important');
+assert(!/:has\(/.test(css), 'Stylesheet must avoid :has()');
 
 const readme = readText('README.md');
 const readmeZh = readText('README.zh-CN.md');
 assert(readme.includes('(README.zh-CN.md)'), 'README.md must link to README.zh-CN.md');
 assert(readme.includes('## Installation') && readme.includes('## Usage'), 'Keep English Installation and Usage sections discoverable');
-assert(readme.includes('LOCALAPPDATA') && readme.includes('Application Support'), 'README.md must disclose out-of-vault recent history locations');
+assert(readme.includes('saveLocalStorage'), 'README.md must document device-local recent history storage');
 assert(readmeZh.includes('(README.md)'), 'README.zh-CN.md must link back to README.md');
 
 console.log(`Release ${manifest.version} validated. Use tag ${manifest.version} (without a v prefix).`);

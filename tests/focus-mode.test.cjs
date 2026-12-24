@@ -211,8 +211,10 @@ test('eligibility, native Escape priority, F6 and workspace lifecycle are fail c
 test('entry owns only CSS path and exit restores current scroll, without moving leaves', () => {
   assert.equal(typeof source().createFocusMode, 'function');
   const f=fixture(), c=f.create(), el=f.leaf.containerEl, parent=el.parentElement;
+  parent.style.width='420px';
   const scroller=f.document.querySelector('.markdown-preview-view');scroller.scrollTop=120;
   assert.equal(c.enter(),true);f.flush();
+  assert.equal(parent.style.width,'100%');
   assert.equal(c.active,true);assert.equal(c.paragraph,false);
   assert.ok(f.document.body.classList.contains('tp-focus-mode'));
   assert.ok(el.classList.contains('tp-focus-leaf'));assert.ok(parent.classList.contains('tp-focus-path'));
@@ -221,8 +223,9 @@ test('entry owns only CSS path and exit restores current scroll, without moving 
   assert.ok(f.document.querySelector('.tp-focus-hotzone .tp-focus-trigger'));
   assert.ok(f.document.querySelector('.tp-focus-toast'));
   scroller.scrollTop=640;c.exit();f.flush();
+  assert.equal(parent.style.width,'420px');
   assert.equal(scroller.scrollTop,640);assert.equal(c.active,false);
-  assert.equal(f.document.querySelectorAll('.tp-focus-path,.tp-focus-leaf,.tp-focus-controls,.tp-focus-hotzone,.tp-focus-toast').length,0);
+  assert.equal(f.document.querySelectorAll('.tp-focus-path,.tp-focus-leaf,.tp-focus-outline-leaf,.tp-focus-outline-tabs,.tp-focus-controls,.tp-focus-hotzone,.tp-focus-toast').length,0);
   assert.equal(el.parentElement,parent);assert.equal(f.right.collapsed,false);
   c.destroy();assert.equal(f.events.size,0);assert.equal(f.frames.size,0);f.dom.window.close();
 });
