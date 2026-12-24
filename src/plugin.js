@@ -52,6 +52,7 @@ module.exports = class PersonalUI extends Plugin {
     this.registerEvent(this.app.workspace.on('css-change', () => this.schedule()));
     this.app.workspace.onLayoutReady(() => {
       if (this.stopped) return;
+      this.pendingHiddenTabSwitch = Boolean(this.toolbarPrefs?.hiddenSidebarViews?.length);
       this.recentDocuments.start();
       this.recentDocuments.ensureView(false).catch(() => { if (!this.stopped) new Notice('最近文档页签未能打开，可从命令面板重试。'); });
       this.sync();
@@ -82,7 +83,7 @@ module.exports = class PersonalUI extends Plugin {
     const data = {...normalizeSettings(settings), settingsVersion: 2, savedPresets: normalizePresets(presets)};
     if (this.profileBase) data.profileBase = this.profileBase;
     const toolbar = ToolbarModel.normalizePrefs(prefs);
-    if (toolbar.pinned.length) data.toolbarPrefs = toolbar;
+    if (toolbar.pinned.length || toolbar.hiddenSidebarViews?.length) data.toolbarPrefs = toolbar;
     return data;
   }
 
@@ -101,6 +102,29 @@ module.exports = class PersonalUI extends Plugin {
     return this.saveToolbarPrefs(prefs => {
       if (!prefs.pinned.includes(id) && prefs.pinned.length >= 30) throw new Error('最多置顶30个功能，请先取消不需要的置顶。');
       return {...prefs, pinned: prefs.pinned.includes(id) ? prefs.pinned.filter(k => k !== id) : [...prefs.pinned, id]};
+    });
+  }
+
+  getSidebarPanels() {
+    return SidebarController.collectSidebarPanels(this, ToolbarModel);
+  }
+
+  setSidebarViewHidden(type, hidden) {
+    const clean = typeof type === 'string' ? type.trim() : '';
+    if (!clean) return Promise.resolve();
+    return this.saveToolbarPrefs(prefs => {
+      const list = Array.isArray(prefs.hiddenSidebarViews) ? prefs.hiddenSidebarViews : [];
+      if (hidden && !list.includes(clean) && list.length >= 60) throw new Error('最多隐藏 60 个侧栏页签，请先恢复部分页签。');
+      const next = hidden ? (list.includes(clean) ? list : [...list, clean]) : list.filter(item => item !== clean);
+      return { ...prefs, hiddenSidebarViews: next };
+    }).then(() => {
+      if (!this.stopped) this.syncSidebarHeaders({ switchActive: Boolean(hidden) });
+    });
+  }
+
+  resetHiddenSidebarViews() {
+    return this.saveToolbarPrefs(prefs => ({ ...prefs, hiddenSidebarViews: [] })).then(() => {
+      if (!this.stopped) this.syncSidebarHeaders();
     });
   }
 
@@ -567,7 +591,11 @@ module.exports = class PersonalUI extends Plugin {
     else if (tab.right > box.right + .5) strip.scrollLeft += Math.ceil(tab.right - box.right);
   }
 
-  syncSidebarHeaders() { SidebarController.syncSidebarHeaders(this); }
+  syncSidebarHeaders(options = {}) {
+    const switchActive = Boolean(options.switchActive || this.pendingHiddenTabSwitch);
+    SidebarController.syncSidebarHeaders(this, { switchActive });
+    if (this.sidebarHosts?.size) this.pendingHiddenTabSwitch = false;
+  }
 
   hostSide(host) { return host.closest('.mod-left-split') ? 'left' : 'right'; }
 

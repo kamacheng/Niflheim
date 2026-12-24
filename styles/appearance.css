@@ -888,6 +888,9 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .t
   background: var(--interactive-accent);
   pointer-events: none;
 }
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header.tp-hidden-tab {
+  display: none !important;
+}
 
 /* Native outline scroller: no wrapper, no replacement tree, no note changes. */
 body.tp-toolbar-enabled .workspace-leaf-content[data-type="outline"] > .view-content {

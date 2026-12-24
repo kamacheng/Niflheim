@@ -110,7 +110,10 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         this.navButtons.set(id, button);
         if (id === 'colors') this.renderColorPalettes(panel);
         if (id === 'presets') this.renderPresets(panel);
-        else for (const group of groups) this.renderGroup(panel, group);
+        else for (const group of groups) {
+          if (group === 'sidebar') this.renderSidebarPanels(panel);
+          this.renderGroup(panel, group);
+        }
       }
       const footer = new Setting(this.root)
         .setName('恢复全部外观设置')
@@ -293,6 +296,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
 
     showPage(id, remember = true) {
       for (const kind of ['files', 'outline']) this.refreshers.get(`native:${kind}`)?.();
+      this.refreshers.get('sidebar-panels')?.();
       if (remember) this.pageScroll.set(this.activePage, this.containerEl.scrollTop);
       this.activePage = id;
       for (const [key, panel] of this.panels) panel.hidden = key !== id;
@@ -416,6 +420,83 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       this.refreshers.set(`native:${kind}`, refresh);
       refs.push(this.app.workspace.on('layout-change', refresh));
       refs.push(this.app.workspace.on('active-leaf-change', refresh));
+      this.nativeTrackingCleanups.add(dispose);
+      (this.plugin.nativeTrackingDisposers ||= new Set()).add(dispose);
+      refresh();
+    }
+
+    renderSidebarPanels(parent) {
+      if (typeof this.plugin.getSidebarPanels !== 'function') return;
+      const section = this.element(parent, 'section', undefined, 'tp-settings-group tp-sidebar-panels-group');
+      section.dataset.settingsGroup = 'sidebar-panels';
+      const heading = new Setting(section)
+        .setName('侧栏页签显示')
+        .setDesc('控制左右侧栏顶部显示哪些面板图标（涵盖内置与第三方插件）。隐藏后不卸载面板，随时可勾选恢复，停用插件自动还原。')
+        .setHeading();
+      let disposed = false;
+      const refs = [];
+      const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        for (const ref of refs) this.app?.workspace?.offref?.(ref);
+        this.nativeTrackingCleanups.delete(dispose);
+        this.plugin.nativeTrackingDisposers?.delete(dispose);
+      };
+      const resetBtn = this.element(heading.controlEl, 'button', '全部显示');
+      resetBtn.type = 'button';
+      const viewToken = this.paletteViewToken;
+      resetBtn.addEventListener('click', () => {
+        if (resetBtn.disabled || this.plugin.stopped || !resetBtn.isConnected || viewToken !== this.paletteViewToken) return;
+        resetBtn.disabled = true;
+        void this.attempt(() => this.plugin.resetHiddenSidebarViews()).finally(() => {
+          if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
+        });
+      });
+      const listHost = this.element(section, 'div', undefined, 'tp-sidebar-panels-list');
+      const refresh = () => {
+        if (disposed) return;
+        if (!this.containerEl.isConnected || !section.isConnected || this.plugin.stopped) { dispose(); return; }
+        const inventory = this.plugin.getSidebarPanels() || { left: [], right: [], orphan: [] };
+        const hiddenCount = Array.isArray(this.plugin.toolbarPrefs?.hiddenSidebarViews) ? this.plugin.toolbarPrefs.hiddenSidebarViews.length : 0;
+        resetBtn.disabled = hiddenCount === 0;
+        resetBtn.textContent = hiddenCount > 0 ? `全部显示（已隐藏 ${hiddenCount}）` : '全部显示';
+        listHost.replaceChildren();
+        const buckets = [
+          ['left', '左侧栏', inventory.left || []],
+          ['right', '右侧栏', inventory.right || []]
+        ];
+        if (inventory.orphan?.length) buckets.push(['orphan', '其他已保存的隐藏项（当前未打开）', inventory.orphan]);
+        const nonEmpty = buckets.filter(([, , items]) => items.length > 0);
+        if (!nonEmpty.length) {
+          this.element(listHost, 'p', '当前未检测到已打开的侧栏面板。展开左右侧栏后会自动同步列表。', 'tp-sidebar-panels-empty');
+          return;
+        }
+        for (const [side, label, items] of nonEmpty) {
+          const bucket = this.element(listHost, 'div', undefined, 'tp-sidebar-panels-bucket');
+          bucket.dataset.sidebarSide = side;
+          this.element(bucket, 'div', label, 'tp-sidebar-panels-subhead');
+          for (const item of items) {
+            const row = new Setting(bucket)
+              .setName(item.title)
+              .setDesc(`${item.source} · ${item.type}`);
+            row.settingEl.dataset.sidebarViewType = item.type;
+            let initializing = true;
+            row.addToggle(component => {
+              component.toggleEl.setAttribute('aria-label', `显示侧栏页签：${item.title}`);
+              component.setValue(!item.hidden);
+              component.onChange(next => {
+                if (initializing || disposed || this.plugin.stopped || !row.settingEl.isConnected) return;
+                void this.attempt(() => this.plugin.setSidebarViewHidden(item.type, !next)).finally(() => {
+                  if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
+                });
+              });
+            });
+            initializing = false;
+          }
+        }
+      };
+      this.refreshers.set('sidebar-panels', refresh);
+      if (typeof this.app?.workspace?.on === 'function') refs.push(this.app.workspace.on('layout-change', refresh));
       this.nativeTrackingCleanups.add(dispose);
       (this.plugin.nativeTrackingDisposers ||= new Set()).add(dispose);
       refresh();
@@ -586,7 +667,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       if (!plugin.sharedProfile) return;
       const viewToken = this.paletteViewToken;
       this.element(parent,'h3','跨设备外观');
-      this.element(parent,'p','在插件目录生成 profile.json，通过已有的 Git 或同步工具传递。文件含外观、个人方案和置顶命令，不含最近文档及访问时间。','tp-settings-note');
+      this.element(parent,'p','在插件目录生成 profile.json，通过已有的 Git 或同步工具传递。文件含外观、个人方案、置顶命令和侧栏页签显隐，不含最近文档及访问时间。','tp-settings-note');
       const row = new Setting(parent).setName('外观同步文件')
         .setDesc('本地没有改动时，启动插件会读取更新。遇到冲突时保留本地设置。');
       const confirm = this.element(parent,'div',undefined,'nf-profile-confirm');
@@ -618,6 +699,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           if (plugin.stopped) return;
           if (!write) {
             plugin.applySettings();
+            plugin.pendingHiddenTabSwitch = Boolean(plugin.toolbarPrefs?.hiddenSidebarViews?.length);
             plugin.schedule();
             if (viewToken===this.paletteViewToken && parent.isConnected) this.refreshAll();
           }

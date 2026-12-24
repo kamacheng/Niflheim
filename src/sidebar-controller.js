@@ -1,16 +1,82 @@
 /* Sidebar orchestration: pane headers, compact navigation tools, fades, auto-reveal and image click editors. */
 const SidebarController = (() => {
-  function syncSidebarHeaders(plugin) {
+  function clearHiddenTabs(root) {
+    for (const tab of root?.querySelectorAll?.('.workspace-tab-header.tp-hidden-tab') || []) {
+      tab.classList.remove('tp-hidden-tab');
+      tab.removeAttribute('aria-hidden');
+    }
+  }
+
+  function syncSidebarHeaders(plugin, options = {}) {
     const hosts = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-tab-header-container'));
     for (const host of plugin.sidebarHosts) if (!hosts.has(host)) {
       if (plugin.menuHost === host) plugin.closeMenu();
+      clearHiddenTabs(host);
       host.classList.remove('tp-pane-header');
       plugin.sidebarHosts.delete(host);
     }
+    const hidden = new Set(Array.isArray(plugin.toolbarPrefs?.hiddenSidebarViews) ? plugin.toolbarPrefs.hiddenSidebarViews : []);
     for (const host of hosts) {
       host.classList.add('tp-pane-header');
       plugin.sidebarHosts.add(host);
+      const tabs = [...(host.querySelectorAll?.('.workspace-tab-header') || [])];
+      for (const tab of tabs) {
+        const type = tab.dataset?.type || '';
+        const isHidden = Boolean(type && hidden.has(type));
+        tab.classList.toggle('tp-hidden-tab', isHidden);
+        if (isHidden) tab.setAttribute('aria-hidden', 'true');
+        else tab.removeAttribute('aria-hidden');
+      }
+      if (options.switchActive && !plugin.focusMode?.active) {
+        const active = tabs.find(tab => tab.classList.contains('is-active'));
+        if (active?.classList.contains('tp-hidden-tab')) {
+          const fallback = tabs.find(tab => !tab.classList.contains('tp-hidden-tab'));
+          if (fallback) {
+            const type = fallback.dataset?.type;
+            const leaf = type && plugin.app?.workspace?.getLeavesOfType?.(type)?.find(item => item.tabHeaderEl === fallback);
+            if (typeof leaf?.parent?.setActiveLeaf === 'function') leaf.parent.setActiveLeaf(leaf, { focus: false });
+            else fallback.click?.();
+          }
+        }
+      }
     }
+  }
+
+  function collectSidebarPanels(plugin, toolbarModel) {
+    const hidden = new Set(Array.isArray(plugin.toolbarPrefs?.hiddenSidebarViews) ? plugin.toolbarPrefs.hiddenSidebarViews : []);
+    const workspace = plugin.app?.workspace;
+    const result = { left: [], right: [], orphan: [] };
+    const seenAll = new Set();
+    const readSide = (side, split) => {
+      if (!workspace || !split) return;
+      const leaves = [];
+      if (typeof workspace.iterateLeaves === 'function') workspace.iterateLeaves(split, leaf => leaves.push(leaf));
+      else if (typeof workspace.iterateAllLeaves === 'function') workspace.iterateAllLeaves(leaf => { if (leaf.getRoot?.() === split) leaves.push(leaf); });
+      const seenSide = new Set();
+      for (const leaf of leaves) {
+        const type = leaf.view?.getViewType?.() || leaf.getViewState?.()?.type || leaf.tabHeaderEl?.dataset?.type || '';
+        if (!type || seenSide.has(type)) continue;
+        seenSide.add(type);
+        seenAll.add(type);
+        const rawTitle = leaf.getDisplayText?.()
+          || leaf.view?.getDisplayText?.()
+          || leaf.tabHeaderEl?.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
+          || leaf.tabHeaderEl?.getAttribute?.('aria-label')
+          || type;
+        const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle) : rawTitle;
+        const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+        result[side].push({ type, title, source, hidden: hidden.has(type) });
+      }
+    };
+    readSide('left', workspace?.leftSplit);
+    readSide('right', workspace?.rightSplit);
+    for (const type of hidden) {
+      if (seenAll.has(type)) continue;
+      const title = toolbarModel?.displayName ? toolbarModel.displayName(type, type) : type;
+      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+      result.orphan.push({ type, title, source, hidden: true });
+    }
+    return result;
   }
 
   function syncFlatPanelTools(plugin, record, setIcon) {
@@ -206,12 +272,16 @@ const SidebarController = (() => {
     plugin.panelTools.clear();
     for (const record of plugin.outlines.values()) record.dispose();
     plugin.outlines.clear();
-    for (const host of plugin.sidebarHosts) host.classList.remove('tp-pane-header');
+    for (const host of plugin.sidebarHosts) {
+      clearHiddenTabs(host);
+      host.classList.remove('tp-pane-header');
+    }
+    if (typeof document !== 'undefined') clearHiddenTabs(document);
     plugin.sidebarHosts.clear();
   }
 
   return {
-    syncSidebarHeaders, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
+    syncSidebarHeaders, collectSidebarPanels, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
     syncImageEditors, syncFileReveals, syncNavigationFades, disposeSidebar
   };
 })();
