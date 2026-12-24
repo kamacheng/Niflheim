@@ -96,7 +96,6 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           const isPinned = pinnedSet.has(item.id);
           const pin = this.element('button', 'tp-launcher-pin');
           setIcon(pin, 'pin');
-          pin.title = isPinned ? '取消置顶' : '置顶';
           pin.type = 'button';
           pin.setAttribute('aria-label', `${isPinned ? '取消置顶' : '置顶'}：${item.label}`);
           pin.setAttribute('aria-pressed', String(isPinned));

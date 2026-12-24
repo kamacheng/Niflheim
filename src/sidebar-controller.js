@@ -109,7 +109,7 @@ const SidebarController = (() => {
       }
       const label = native.getAttribute('aria-label') || native.title || '';
       const icon = native.querySelector('svg')?.getAttribute('class')?.match(/lucide-([\w-]+)/)?.[1];
-      if (proxy.button.getAttribute('aria-label') !== label) { proxy.button.setAttribute('aria-label',label); proxy.button.title = label; }
+      if (proxy.button.getAttribute('aria-label') !== label) proxy.button.setAttribute('aria-label', label);
       if (proxy.icon !== icon) { proxy.button.textContent = ''; if (icon) setIcon(proxy.button,icon); proxy.icon = icon; }
       const pressed = native.getAttribute('aria-pressed');
       if (pressed === null) proxy.button.removeAttribute('aria-pressed');

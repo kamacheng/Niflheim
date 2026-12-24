@@ -402,12 +402,11 @@ const RecentDocuments = (() => {
             this.rows.set(file.path, row);
           }
           const button = row.firstElementChild;
-          button.title = file.path;
           const time = button.querySelector('time'), label = formatTime(this.times[file.path], now());
           time.textContent = label;
           if (this.times[file.path]) time.dateTime = new Date(this.times[file.path]).toISOString(); else time.removeAttribute('datetime');
-          time.title = this.times[file.path] ? `上次打开：${new Date(this.times[file.path]).toLocaleString('zh-CN')}` : '启用时间记录前的历史，没有可靠的打开时间';
-          button.setAttribute('aria-label', `${file.path}，上次打开：${label}`);
+          const openedAt = this.times[file.path] ? new Date(this.times[file.path]).toLocaleString('zh-CN') : label;
+          button.setAttribute('aria-label', `${file.path}，上次打开：${openedAt}`);
           button.firstElementChild.textContent = file.basename;
           const detail = button.querySelector('.niflheim-recent-detail');
           detail.textContent = counts.get(file.basename) > 1 ? file.path.slice(0, file.path.lastIndexOf('/')) || '根目录' : '';

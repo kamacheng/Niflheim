@@ -232,17 +232,15 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           button.type = 'button';
           button.dataset.paletteId = palette.id;
           button.dataset.paletteMode = mode;
-          button.setAttribute('aria-label', `应用${heading}：${palette.name}`);
-          button.setAttribute('title', palette.description);
+          button.setAttribute('aria-label', `应用${heading}：${palette.name}${palette.description ? `（${palette.description}）` : ''}`);
           this.element(button, 'span', palette.name, 'tp-palette-name');
           const check = this.element(button, 'span', '', 'tp-palette-check');
           check.setAttribute('aria-hidden', 'true');
           const swatches = this.element(button, 'span', undefined, 'tp-palette-swatches');
-          for (const [suffix, label] of [['Background','背景'],['Text','正文'],['Accent','强调']]) {
+          for (const [suffix] of [['Background','背景'],['Text','正文'],['Accent','强调']]) {
             const key = prefix + suffix;
             const swatch = this.element(swatches, 'span', undefined, 'tp-palette-swatch');
             swatch.setAttribute('style', 'background-color: ' + palette.settings[key]);
-            swatch.setAttribute('title', label + ' ' + palette.settings[key]);
             swatch.setAttribute('aria-hidden', 'true');
           }
           button.addEventListener('click', () => { void run(() => apply(palette.id)); });

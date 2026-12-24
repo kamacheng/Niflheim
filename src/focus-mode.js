@@ -231,7 +231,7 @@ function createFocusMode(plugin, options = {}) {
       ['exit','退出专注（Escape）','minimize',() => api.exit()]
     ]) {
       const button = doc.createElement('button'); button.type='button'; button.dataset.focusAction=action;
-      button.className='clickable-icon'; button.setAttribute('aria-label',label); button.title=label;
+      button.className='clickable-icon'; button.setAttribute('aria-label',label);
       if (action !== 'exit') button.setAttribute('aria-pressed','false');
       options.setIcon?.(button,icon); button.addEventListener('click',run); controls.append(button);
     }

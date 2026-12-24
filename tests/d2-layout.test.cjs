@@ -29,24 +29,25 @@ function fixture(){
   p.app={customCss:{theme:'Niflheim'},workspace:{on(){},leftSplit:{collapsed:false},rightSplit:{collapsed:true}},vault:{getName:()=> '示例知识库'},setting:{open:()=>p.calls.push('settings')}};
   return {p,document,observers,P:c.module.exports};
 }
-test('D2 global bar exposes vault and direct actions, not two ellipses',()=>{
+test('D2 global bar exposes vault and compact right actions without duplicate title tooltips',()=>{
   const {p,P}=fixture();p.focusMode={toggle:()=>p.calls.push('focus')};p.makeBar();
-  assert.equal(p.left.children.length,2);assert.equal(p.right.children.length,5);
+  assert.equal(p.left.children.length,2);assert.equal(p.right.children.length,3);
   assert.equal(p.left.children[1].textContent,'示例知识库');
-  assert.deepEqual(p.right.children.slice(0,4).map(b=>b.getAttribute('aria-label')),['全文搜索','功能面板','正文专注（F6 显示操作／Escape 退出）','Obsidian 设置']);
+  assert.deepEqual(p.right.children.map(b=>b.getAttribute('aria-label')),['正文专注（F6 显示操作／Escape 退出）','Obsidian 设置','收起／显示右侧栏']);
+  for(const b of [...p.left.children,...p.right.children])assert.equal(b.title,undefined,'buttons rely on Obsidian aria-label tooltip without native title overlap');
   [...p.left.children,...p.right.children].forEach(b=>b.click());
-  assert.deepEqual(p.calls,['app:toggle-left-sidebar','vault-list','global-search:open','launcher','focus','settings','app:toggle-right-sidebar']);
-  assert.ok(P.headerWidths(0,0,1400).left>=160);assert.ok(P.headerWidths(0,0,1400).right>=230);
+  assert.deepEqual(p.calls,['app:toggle-left-sidebar','vault-list','focus','settings','app:toggle-right-sidebar']);
+  assert.ok(P.headerWidths(0,0,1400).left>=160);assert.ok(P.headerWidths(0,0,1400).right>=160);
 });
 test('vault name opens only the inline vault list with menu semantics',()=>{
   const {p}=fixture();p.makeBar();p.openSideMenu=()=>assert.fail('No aggregate menu');p.showActionMenu=()=>assert.fail('No intermediate menu');
   p.vaultButton.click();assert.deepEqual(p.calls,['vault-list']);
   assert.equal(p.vaultButton.getAttribute('aria-label'),'切换知识库');assert.equal(p.vaultButton.getAttribute('aria-haspopup'),'menu');assert.equal(p.vaultButton.getAttribute('aria-expanded'),'false');
 });
-test('D2 matches chosen preview: search/functions icons and labelled settings',()=>{
+test('D2 matches streamlined topbar: focus icon, labelled settings and sidebar toggle',()=>{
   const {p}=fixture();p.makeBar();
-  assert.deepEqual(p.right.children.slice(0,4).map(b=>b.children[0]?.dataset.icon),['search','layout-grid','focus','settings']);
-  assert.deepEqual(p.right.children.slice(0,4).map(b=>b.textContent),['','','','设置']);
+  assert.deepEqual(p.right.children.map(b=>b.children[0]?.dataset.icon),['focus','settings','panel-right']);
+  assert.deepEqual(p.right.children.map(b=>b.textContent),['','设置','']);
 });
 function panelFixture(type='file-explorer') {
   const f=fixture(), {p,document}=f, host=new Element(), tab=new Element(), title=new Element(), container=new Element(), nav=new Element(), create=new Element('button'), svg=new Element('svg'), input=new Element('input');
@@ -193,7 +194,7 @@ test('frameless insets and optional topbar pins expand header safely without lea
   p.getLauncherItems=()=>[{id:'command:a',label:'Git 差异',icon:'file-diff',shortcut:'Alt+D',run:()=>p.calls.push('pin-a')}];
   assert.equal(p.syncTopbarPins(),0);
   assert.equal(p.topbarPins,null);
-  assert.equal(p.right.children.length,5);
+  assert.equal(p.right.children.length,3);
   p.settings.topbarPins=true;
   assert.ok(p.syncTopbarPins()>0);
   assert.equal(p.topbarPins.children.length,1);

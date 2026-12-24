@@ -13,7 +13,7 @@ const WorkspaceHelpers = (() => {
     const rightCap = (winRight || pins) ? viewport * .46 : viewport * .28;
     return {
       left: Math.max(160 + winLeft, Math.min(left + winLeft, leftCap)),
-      right: Math.max(230 + winRight + pins, Math.min(right + winRight + pins, rightCap))
+      right: Math.max(160 + winRight + pins, Math.min(right + winRight + pins, rightCap))
     };
   }
 

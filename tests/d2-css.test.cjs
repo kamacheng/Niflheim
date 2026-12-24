@@ -45,6 +45,6 @@ test('Phase 2 prose elements, dark base theme and focus hotzone/typewriter rules
 test('D2 vault can shrink and narrow viewport retains direct global controls',()=>{
   assert.match(rule('body.tp-toolbar-enabled .tp-vault-button'),/min-width:\s*0/);
   assert.match(css,/@media\s*\(max-width:\s*600px\)/);
-  assert.match(css,/grid-template-columns:\s*minmax\(52px,\s*min\(22vw,\s*110px\)\)\s*minmax\(0,\s*1fr\)\s*210px/);
+  assert.match(css,/grid-template-columns:\s*minmax\(52px,\s*min\(22vw,\s*110px\)\)\s*minmax\(0,\s*1fr\)\s*150px/);
   assert.doesNotMatch(css,/\.tp-global-right[^{}]*\{[^{}]*display:\s*none/);
 });

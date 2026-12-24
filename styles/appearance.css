@@ -944,7 +944,7 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .w
 }
 
 @media (max-width: 600px) {
-  body.tp-toolbar-enabled .tp-global-bar { grid-template-columns: minmax(52px, min(22vw, 110px)) minmax(0, 1fr) 210px; }
+  body.tp-toolbar-enabled .tp-global-bar { grid-template-columns: minmax(52px, min(22vw, 110px)) minmax(0, 1fr) 150px; }
   body.tp-toolbar-enabled .tp-global-left,
   body.tp-toolbar-enabled .tp-global-right { padding-inline: 4px; gap: 0; }
   body.tp-toolbar-enabled .tp-global-right .tp-ui-button { padding-inline: 4px; }

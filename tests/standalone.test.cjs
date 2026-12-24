@@ -12,6 +12,7 @@ test('install consists of the three plugin files with no theme, runtime styleshe
   const js=fs.readFileSync(path.join(bundle,'main.js'),'utf8');
   const css=fs.readFileSync(path.join(bundle,'styles.css'),'utf8');
   assert.doesNotMatch(js,/customCss|\.cssTheme|createElement\(['"]style['"]\)|\.themeStyle\b|\/themes\/Niflheim/);
+  assert.doesNotMatch(js,/\.title\s*=|setAttribute\(\s*['"]title['"]/);
   assert.doesNotMatch(js,/module\.exports\s*=\s*(?:WorkspaceHelpers|SidebarController)\b/);
   assert.match(js,/\bconst WorkspaceHelpers\b/);
   assert.match(js,/\bconst SidebarController\b/);

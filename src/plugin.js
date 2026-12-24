@@ -344,7 +344,6 @@ module.exports = class PersonalUI extends Plugin {
     const b = doc.createElement('button');
     b.type = 'button';
     b.className = 'tp-ui-button clickable-icon';
-    b.title = label;
     b.setAttribute('aria-label', label);
     if (icon) {
       const i = doc.createElement('span');
@@ -457,8 +456,6 @@ module.exports = class PersonalUI extends Plugin {
     this.vaultButton.classList.add('tp-vault-button');
     this.vaultButton.setAttribute('aria-haspopup', 'menu');
     this.vaultButton.setAttribute('aria-expanded', 'false');
-    this.button(this.right, '全文搜索', 'search', () => this.runUiAction(() => this.launchCommand('global-search:open')));
-    this.button(this.right, '功能面板', 'layout-grid', () => this.openLauncher());
     this.button(this.right, '正文专注（F6 显示操作／Escape 退出）', 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
     this.button(this.right, 'Obsidian 设置', 'settings', () => this.runUiAction(() => this.app.setting.open()), '设置');
     this.sideButtons.right = this.button(this.right, '收起／显示右侧栏', 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
