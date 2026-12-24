@@ -239,21 +239,21 @@ const ThemeSettingsModel = (() => {
   const fields=[];
   const number=(key,group,label,description,min,max,step,unit,suggested,extra={})=>fields.push({key,group,label,description,type:'number',defaultValue:null,min,max,step,unit,suggested,...extra});
   const boolean=(key,group,label,description,defaultValue=true)=>fields.push({key,group,label,description,type:'boolean',defaultValue,suggested:defaultValue});
-  const color=(key,group,label,mode,suggested,cssVar,extra={})=>fields.push({key,group,label,description:'只修改这一项。点“自动”可取消单项配色。',type:'color',defaultValue:null,mode,suggested,cssVar,...extra});
-  number('contentWidth','typography','阅读列宽','需要开启原生“缩减栏宽”。自动时沿用内置宽度或现有宽度插件。',480,1600,20,'px',900);
-  number('lineHeight','typography','正文行高','正文行距倍数。阅读和编辑视图同时生效，不调整标题行高。',1.2,2.6,.05,'倍',1.45);
-  number('paragraphSpacing','typography','阅读段落间距','只调整阅读视图的段落；编辑器空行和光标几何保持原样。',0,64,2,'px',18,{advanced:true});
-  number('pagePaddingX','typography','页面左右留白','调整正文页面左右留白，不修改侧栏。',8,100,2,'px',40);
-  number('pagePaddingY','typography','页面上下留白','调整正文页面上下留白，不修改侧栏。',0,100,2,'px',32,{advanced:true});
-  boolean('headingRail','headings','显示标题竖线','仅控制正文标题前的装饰竖线。');
-  boolean('headingLabel','headings','显示标题等级角标','保留纯文本 h1–h6 角标，不写入笔记。');
+  const color=(key,group,label,mode,suggested,cssVar,extra={})=>fields.push({key,group,label,description:'',type:'color',defaultValue:null,mode,suggested,cssVar,...extra});
+  number('contentWidth','typography','阅读列宽','需开启原生“缩减栏宽”',480,1600,20,'px',900);
+  number('lineHeight','typography','正文行高','阅读与编辑视图同步生效',1.2,2.6,.05,'倍',1.45);
+  number('paragraphSpacing','typography','阅读段落间距','仅作用于阅读视图',0,64,2,'px',18,{advanced:true});
+  number('pagePaddingX','typography','页面左右留白','',8,100,2,'px',40);
+  number('pagePaddingY','typography','页面上下留白','',0,100,2,'px',32,{advanced:true});
+  boolean('headingRail','headings','标题装饰竖线','');
+  boolean('headingLabel','headings','标题等级角标','显示 h1–h6 轻角标，不写入正文');
   const sizes=[1.8,1.5,1.278,1.16,1.07,1];
   const headingColors={light:['#a64750','#95794d','#446c58','#287c8e','#5268b0','#8855a1'],dark:['#ee929c','#e3b16b','#8fc79e','#7dc3d3','#a5b5f1','#c5a0dd']};
   for(let level=1;level<=6;level++){
-    number('headingSize'+level,'headings','H'+level+' 字号','相对正文字号的倍数。文件名标题不变。',.8,3.5,.05,'em',sizes[level-1],{level});
-    number('headingWeight'+level,'headings','H'+level+' 字重','阅读与编辑模式使用同一字重；实际效果取决于字体支持。',300,900,100,'',level===1?700:500,{level,advanced:true});
-    number('headingBefore'+level,'headings','H'+level+' 段前留白','阅读模式使用外边距；编辑模式使用行内留白。',0,96,2,'px',18,{level,advanced:true});
-    number('headingAfter'+level,'headings','H'+level+' 段后留白','只作用于此级标题，不增加 Markdown 空行。',0,64,2,'px',18,{level,advanced:true});
+    number('headingSize'+level,'headings','H'+level+' 字号','相对正文字号倍数',.8,3.5,.05,'em',sizes[level-1],{level});
+    number('headingWeight'+level,'headings','H'+level+' 字重','',300,900,100,'',level===1?700:500,{level,advanced:true});
+    number('headingBefore'+level,'headings','H'+level+' 段前留白','',0,96,2,'px',18,{level,advanced:true});
+    number('headingAfter'+level,'headings','H'+level+' 段后留白','',0,64,2,'px',18,{level,advanced:true});
     for(const mode of ['light','dark'])color(mode+'Heading'+level,'headings','H'+level+' 颜色',mode,headingColors[mode][level-1],'--tp-h'+level,{level});
   }
   const palette={light:['#faf9f5','#303d36','#697367','#456e59'],dark:['#1c1c1c','#dadada','#b3b3b3','#4f7f64']};
@@ -263,22 +263,20 @@ const ThemeSettingsModel = (() => {
     color(mode+'Muted','colors','弱化文字',mode,palette[mode][2],'--text-muted');
     color(mode+'Accent','colors','强调色',mode,palette[mode][3],'--text-accent');
   }
-  number('sidebarFont','sidebar','侧栏界面字号','搜索、链接、标签、属性与 Git 的界面字号。',11,16,.5,'px',12.5,{defaultValue:12.5});
-  boolean('collapseRibbon','sidebar','隐藏左侧功能区','隐藏原生左侧功能区，可通过命令面板打开功能面板或所需工具。关闭后沿用原生外观设置。',false);
-  number('sidebarPadding','sidebar','侧栏左右留白','用于工具区及普通结果视图；导航树使用单独留白。',8,24,2,'px',12,{defaultValue:12});
-  number('navigationPadding','sidebar','导航左右留白','文件列表与目录共用，不改变原生层级缩进。',12,32,2,'px',24,{defaultValue:24});
-  number('fileHeight','files','文件列表高度上限','工具区下方居中；滚动只移动内部条目。',65,95,5,'%',85,{defaultValue:85});
-  number('fileFade','files','文件列表渐隐范围','只调整透明度，不影响内边距；0为关闭。',0,64,2,'px',18,{defaultValue:18});
-  number('fileFont','files','文件列表字号','只调整文件和文件夹文字。',11,16,.5,'px',12.5,{defaultValue:12.5});
-  number('outlineHeight','outline','目录高度上限','工具区下方居中；滚动不推动可视区域。',45,85,5,'%',70,{defaultValue:70});
-  number('fadeSize','outline','边缘渐隐范围','只调整透明度，不影响内边距；0为关闭。',0,64,2,'px',18,{defaultValue:18});
-  number('outlineFont','outline','目录字号','只调整目录文字，不影响正文。',11,16,.5,'px',12.5,{defaultValue:12.5});
-  number('tabWidth','tabs','标签页宽度上限','空间不足仍会缩窄；悬停可查看完整标题。',160,320,10,'px',240,{defaultValue:240});
-  boolean('alwaysClose','tabs','始终显示关闭按钮','关闭时仅当前标签、悬停或键盘聚焦时显示。',false);
-  boolean('topbarPins','tabs','顶栏显示置顶功能','在顶栏右侧展示前 3 个在功能面板中置顶的快捷入口。',false);
-  boolean('focusDefaultParagraph','focus','进入专注时默认段落聚焦','开启正文专注后自动淡化非当前段落。',false);
-  boolean('focusDefaultTypewriter','focus','进入专注时默认打字机居中','开启正文专注后自动保持编辑光标靠近屏幕中央。',false);
-  number('focusDimOpacity','focus','非当前段落亮度','段落聚焦时非当前段落的不透明度。自动时浅色 0.44、深色 0.38。',0.15,0.75,0.02,'',0.42);
+  number('sidebarFont','sidebar','侧栏界面字号','',11,16,.5,'px',12.5,{defaultValue:12.5});
+  number('sidebarPadding','sidebar','侧栏左右留白','',8,24,2,'px',12,{defaultValue:12});
+  number('navigationPadding','sidebar','导航左右留白','文件列表与大纲共用',12,32,2,'px',24,{defaultValue:24});
+  number('fileHeight','files','文件列表高度上限','',65,95,5,'%',85,{defaultValue:85});
+  number('fileFade','files','文件列表渐隐范围','0 为关闭',0,64,2,'px',18,{defaultValue:18});
+  number('fileFont','files','文件列表字号','',11,16,.5,'px',12.5,{defaultValue:12.5});
+  number('outlineHeight','outline','大纲高度上限','',45,85,5,'%',70,{defaultValue:70});
+  number('fadeSize','outline','大纲渐隐范围','0 为关闭',0,64,2,'px',18,{defaultValue:18});
+  number('outlineFont','outline','大纲字号','',11,16,.5,'px',12.5,{defaultValue:12.5});
+  number('tabWidth','tabs','标签页宽度上限','',160,320,10,'px',240,{defaultValue:240});
+  boolean('topbarPins','tabs','顶栏显示置顶功能','展示前 3 个在功能面板置顶的命令',false);
+  boolean('focusDefaultParagraph','focus','专注默认段落聚焦','进入专注后自动淡化非当前段落',false);
+  boolean('focusDefaultTypewriter','focus','专注默认打字机居中','编辑光标保持靠近屏幕中央',false);
+  number('focusDimOpacity','focus','非当前段落亮度','自动：浅色 0.44 / 深色 0.38',0.15,0.75,0.02,'',0.42);
   color('lightSurface','colors','浅色衬底','light','#edf1e8','--tp-quote-bg',{advanced:true});
   color('lightBorder','colors','浅色边线','light','#dce2d8','--background-modifier-border',{advanced:true});
   color('darkSurface','colors','深色衬底','dark','#24282b','--tp-quote-bg',{advanced:true});
@@ -325,7 +323,7 @@ const ThemeSettingsModel = (() => {
   function initialSettings(data) {
     const existing = data && (Object.hasOwn(data,'settingsVersion') ||
       fields.some(field=>Object.hasOwn(data,field.key)));
-    return existing ? normalizeSettings(data) : applyDarkPalette(applyColorPalette({...DEFAULTS,collapseRibbon:true},defaultPalette),defaultDarkPalette);
+    return existing ? normalizeSettings(data) : applyDarkPalette(applyColorPalette({...DEFAULTS},defaultPalette),defaultDarkPalette);
   }
 
   // All selectors are precompiled into styles.css. Empty overrides leave

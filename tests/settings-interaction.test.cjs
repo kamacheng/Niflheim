@@ -258,6 +258,8 @@ test('settings header renders plugin version and organizes 4 clean pages with wo
   // Boolean toggles stay clean without redundant reset buttons.
   assert.equal(q('[data-setting-key="headingRail"] button'), null);
   tab.showPage('navigation');
+  assert.equal(q('[data-setting-key="collapseRibbon"]'), null);
+  assert.equal(q('[data-setting-key="alwaysClose"]'), null);
   assert.ok(q('[data-setting-key="focusDefaultParagraph"]'));
   assert.ok(q('[data-setting-key="focusDefaultTypewriter"]'));
   assert.ok(q('[data-setting-key="focusDimOpacity"]'));

@@ -7,7 +7,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     ['presets', '方案与同步']
   ];
   const TUNING_KEYS = [
-    'tabWidth', 'sidebarFont', 'sidebarPadding', 'navigationPadding',
+    'topbarPins', 'tabWidth', 'sidebarFont', 'sidebarPadding', 'navigationPadding',
     'fileFont', 'fileHeight', 'fileFade', 'outlineFont', 'outlineHeight', 'fadeSize'
   ];
   let nextId = 0;
@@ -92,7 +92,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       if (typeof version === 'string' && version.trim()) {
         this.element(header, 'span', `v${version.trim()}`, 'tp-settings-version');
       }
-      this.element(this.root, 'p', '修改即时生效并自动保存，停用插件即恢复原生外观。', 'tp-settings-intro');
       const nav = this.element(this.root, 'nav', undefined, 'tp-settings-nav');
       nav.setAttribute('aria-label', '外观与布局设置分类');
       const root = this.root, viewToken = this.paletteViewToken;
@@ -155,9 +154,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       });
       const appearance = new Setting(typoSection)
         .setName('字体与正文字号')
-        .setDesc('优先使用原生设置；未指定时默认采用霞鹜文楷与 18 px。');
-      this.button(appearance.controlEl, '打开原生外观设置', () => this.plugin.openAppearance());
-      this.renderFieldSet(typoSection, typoFields, 'typography', '更多排版微调（段距与上下留白）');
+        .setDesc('未指定时默认霞鹜文楷 · 18 px');
+      this.button(appearance.controlEl, '原生外观设置', () => this.plugin.openAppearance());
+      this.renderFieldSet(typoSection, typoFields, 'typography', '更多排版微调');
 
       const headFields = model.fields.filter(field => field.group === 'headings');
       const headSection = this.element(panel, 'section', undefined, 'tp-settings-group');
@@ -179,64 +178,50 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         const subset = headFields.filter(field => field.level === level);
         if (!subset.length) continue;
         const details = this.details(levels, `H${level} 标题`, `heading-${level}`);
-        this.renderFieldSet(details, subset, `heading-${level}`, '字重与段前／段后留白');
+        this.renderFieldSet(details, subset, `heading-${level}`, '字重与段距');
       }
     }
 
     renderWorkspacePage(panel) {
-      // 1. High-frequency behavior toggles.
-      const quick = this.element(panel, 'section', undefined, 'tp-settings-group');
-      quick.dataset.settingsGroup = 'workspace-quick';
-      new Setting(quick).setName('常用行为').setHeading();
-      for (const key of ['collapseRibbon', 'alwaysClose']) {
-        const field = fieldByKey(key);
-        if (field) this.renderField(quick, field);
-      }
-      this.renderNativeTracking(quick, 'files');
-      this.renderNativeTracking(quick, 'outline');
-      const topbarPins = fieldByKey('topbarPins');
-      if (topbarPins) this.renderField(quick, topbarPins);
-
-      // 2. Sidebar tab visibility manager (including unopened registered views).
+      // 1. Sidebar tab visibility manager right at the top in a compact 2-column grid.
       this.renderSidebarPanels(panel);
 
-      // 3. Focus mode settings.
+      // 2. Navigation & focus behavior in one clean block.
       const focusFields = model.fields.filter(field => field.group === 'focus');
-      const focusSection = this.element(panel, 'section', undefined, 'tp-settings-group');
-      focusSection.dataset.settingsGroup = 'focus';
-      const focusHead = new Setting(focusSection)
-        .setName('专注模式')
-        .setDesc('顶缘悬停或按 F6 呼出控制条，按 Escape 退出；同组切文档保持专注。')
+      const quick = this.element(panel, 'section', undefined, 'tp-settings-group');
+      quick.dataset.settingsGroup = 'workspace-quick';
+      const quickHead = new Setting(quick)
+        .setName('导航与专注')
+        .setDesc('专注模式：顶缘悬停或 F6 呼出控制条，Esc 退出')
         .setHeading();
-      this.button(focusHead.controlEl, '恢复本组', async () => {
+      this.button(quickHead.controlEl, '恢复专注默认', async () => {
         const pending = this.plugin.resetGroup('focus');
         for (const field of focusFields) this.refreshers.get(field.key)?.();
         await pending;
       });
-      for (const field of focusFields) this.renderField(focusSection, field);
+      this.renderNativeTracking(quick, 'files');
+      this.renderNativeTracking(quick, 'outline');
+      for (const field of focusFields) this.renderField(quick, field);
 
-      // 4. Folded sizing, padding & fade fine-tuning.
+      // 3. Folded sizing, fade & topbar tuning.
       const tuningSection = this.element(panel, 'section', undefined, 'tp-settings-group tp-workspace-tuning');
       tuningSection.dataset.settingsGroup = 'workspace-tuning';
-      const tuning = this.details(tuningSection, '尺寸与渐隐微调（标签宽度、侧栏字号、留白与渐隐）', 'workspace-tuning');
-      const tuningReset = new Setting(tuning)
-        .setName('尺寸默认值')
-        .setDesc('恢复下方标签栏、侧栏、文件列表与目录的所有字号、留白及渐隐数值。');
-      this.button(tuningReset.controlEl, '恢复尺寸默认', async () => {
-        let pending;
+      const tuning = this.details(tuningSection, '高级微调（尺寸、渐隐与顶栏）', 'workspace-tuning');
+      const tuningReset = new Setting(tuning).setName('恢复下方微调默认值');
+      this.button(tuningReset.controlEl, '恢复默认', async () => {
         for (const key of TUNING_KEYS) {
           const field = fieldByKey(key);
           if (field) this.plugin.settings[key] = field.defaultValue;
         }
-        pending = this.plugin.saveSettings();
+        const pending = this.plugin.saveSettings();
         for (const key of TUNING_KEYS) this.refreshers.get(key)?.();
         await pending;
       });
       const groups = [
-        ['标签栏', ['tabWidth']],
+        ['顶栏与标签', ['topbarPins', 'tabWidth']],
         ['侧栏与导航', ['sidebarFont', 'sidebarPadding', 'navigationPadding']],
         ['文件列表', ['fileFont', 'fileHeight', 'fileFade']],
-        ['目录大纲', ['outlineFont', 'outlineHeight', 'fadeSize']]
+        ['大纲目录', ['outlineFont', 'outlineHeight', 'fadeSize']]
       ];
       for (const [title, keys] of groups) {
         this.element(tuning, 'div', title, 'tp-settings-subhead');
@@ -293,15 +278,14 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       toggle.type = 'button';
       const card = this.element(wrap, 'div', undefined, 'nf-preview-card');
       const h1 = this.element(card, 'div', '文档主标题', 'nf-preview-h1');
-      const h2 = this.element(card, 'div', '章节标题与竖线标记', 'nf-preview-h2');
       const body = this.element(card, 'p', undefined, 'nf-preview-text');
       const strong = this.element(body, 'strong', '粗体强调');
-      this.element(body, 'span', '与正文排版预览，含行内代码 ');
-      this.element(body, 'code', 'niflheim', 'nf-preview-code');
-      this.element(body, 'span', ' 与');
-      this.element(body, 'span', '强调链接', 'nf-preview-accent');
+      this.element(body, 'span', '与正文，含 ');
+      this.element(body, 'code', '行内代码', 'nf-preview-code');
+      this.element(body, 'span', ' 与 ');
+      this.element(body, 'span', '内部链接', 'nf-preview-accent');
       this.element(body, 'span', '。');
-      const quote = this.element(card, 'div', '引用块与代码块共用柔和纸面衬底，保持克制可读。', 'nf-preview-quote');
+      const quote = this.element(card, 'div', '引用块与代码块共用柔和纸面衬底。', 'nf-preview-quote');
       const fallback = {
         light: { Background:'#f6f6f4', Surface:'#e9ebe9', Border:'#daddda', Text:'#303233', Muted:'#676c6d', Accent:'#4f5c65', Heading1:'#39454b', Heading2:'#4f5c65' },
         dark: { Background:'#1c1e20', Surface:'#24282b', Border:'#33393e', Text:'#d8dcdf', Muted:'#92999e', Accent:'#8da6b8', Heading1:'#cad6df', Heading2:'#9cb4c5' }
@@ -318,14 +302,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         ].join(';'));
         card.classList.toggle('is-dark', mode === 'dark');
         h1.classList.toggle('no-rail', s.headingRail === false);
-        h2.classList.toggle('no-rail', s.headingRail === false);
         h1.classList.toggle('no-label', s.headingLabel === false);
-        h2.classList.toggle('no-label', s.headingLabel === false);
         const paletteId = mode === 'dark' ? model.darkPaletteId(s) : model.colorPaletteId(s);
         const deck = mode === 'dark' ? model.BUILTIN_DARK_PALETTES : model.BUILTIN_PALETTES;
         const name = deck.find(p => p.id === paletteId)?.name || (paletteId === 'default' ? '基础配色' : '自定义');
-        label.textContent = `实时效果预览（${mode === 'dark' ? '深色' : '浅色'} · ${name}）`;
-        toggle.textContent = mode === 'dark' ? '预览浅色' : '预览深色';
+        label.textContent = `预览 · ${mode === 'dark' ? '深色' : '浅色'} · ${name}`;
+        toggle.textContent = mode === 'dark' ? '看浅色' : '看深色';
         strong.setAttribute('style', `color:${mode === 'dark' ? '#eef1f3' : '#1b1d1e'}`);
         quote.setAttribute('style', `border-inline-start-color:${pick('Accent')}`);
       };
@@ -501,9 +483,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           toggle.setValue(target ? target.view[target.field] : false);
           toggle.setDisabled(!target);
         } finally { refreshing = false; }
-        const behavior = kind === 'files' ? '切换文档时，在文件列表中定位当前文件。' : '正文光标移动时，大纲跟随对应章节。';
-        row.setDesc(target ? behavior + '（由 Obsidian 原生保存）' + (target.count > 1 ? ` 仅控制第 ${target.index}/${target.count} 个可用视图。` : '')
-          : `暂不可用，请启用${kind === 'files' ? '文件列表' : '大纲'}核心插件并打开对应面板。`);
+        const behavior = kind === 'files' ? '切换文档时在文件列表自动定位' : '移动光标时大纲跟随当前章节';
+        row.setDesc(target ? behavior + (target.count > 1 ? `（仅控制第 ${target.index}/${target.count} 个视图）` : '')
+          : `需先启用并打开${kind === 'files' ? '文件列表' : '大纲'}面板`);
       };
       row.addToggle(component => {
         toggle = component;
@@ -531,7 +513,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       section.dataset.settingsGroup = 'sidebar-panels';
       const heading = new Setting(section)
         .setName('侧栏页签显示')
-        .setDesc('控制左右侧栏显示哪些面板图标（含内置与第三方插件），停用插件自动还原。')
         .setHeading();
       let disposed = false;
       const refs = [];
@@ -565,26 +546,28 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           ['left', '左侧栏', inventory.left || []],
           ['right', '右侧栏', inventory.right || []]
         ];
-        if (inventory.available?.length) buckets.push(['available', '未在侧栏打开（开启后加入侧栏）', inventory.available]);
-        if (inventory.orphan?.length) buckets.push(['orphan', '其他已保存的隐藏项（对应插件未启用）', inventory.orphan]);
+        if (inventory.available?.length) buckets.push(['available', '未在侧栏打开（开启即加入）', inventory.available]);
+        if (inventory.orphan?.length) buckets.push(['orphan', '已保存的隐藏项（未启用）', inventory.orphan]);
         const nonEmpty = buckets.filter(([, , items]) => items.length > 0);
         if (!nonEmpty.length) {
-          this.element(listHost, 'p', '当前未检测到可用侧栏面板。展开左右侧栏后会自动同步列表。', 'tp-sidebar-panels-empty');
+          this.element(listHost, 'p', '未检测到侧栏面板，展开左右侧栏后自动同步。', 'tp-sidebar-panels-empty');
           return;
         }
         for (const [side, label, items] of nonEmpty) {
           const bucket = this.element(listHost, 'div', undefined, 'tp-sidebar-panels-bucket');
           bucket.dataset.sidebarSide = side;
           this.element(bucket, 'div', label, 'tp-sidebar-panels-subhead');
+          const grid = this.element(bucket, 'div', undefined, 'tp-sidebar-panels-grid');
           for (const item of items) {
-            const sideHint = item.unopened ? ` · 开启后加入${item.side === 'left' ? '左' : '右'}侧栏` : '';
-            const row = new Setting(bucket)
+            const sourceTag = item.source === '第三方插件' ? '插件' : item.source;
+            const desc = item.unopened ? `${sourceTag} · 加入${item.side === 'left' ? '左' : '右'}侧栏` : sourceTag;
+            const row = new Setting(grid)
               .setName(item.title)
-              .setDesc(`${item.source} · ${item.type}${sideHint}`);
+              .setDesc(desc);
             row.settingEl.dataset.sidebarViewType = item.type;
             let initializing = true;
             row.addToggle(component => {
-              component.toggleEl.setAttribute('aria-label', `显示侧栏页签：${item.title}`);
+              component.toggleEl.setAttribute('aria-label', `显示侧栏页签：${item.title}（${item.type}）`);
               component.setValue(item.unopened ? false : !item.hidden);
               component.onChange(next => {
                 if (initializing || disposed || this.plugin.stopped || !row.settingEl.isConnected) return;
@@ -784,10 +767,9 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       section.dataset.settingsGroup = 'shared-profile';
       new Setting(section)
         .setName('跨设备同步')
-        .setDesc('在插件目录生成 profile.json，通过自有 Git 或同步工具传递外观、个人方案、置顶命令与侧栏显隐。')
         .setHeading();
       const row = new Setting(section).setName('同步文件（profile.json）')
-        .setDesc('本地无改动时启动自动读取；两端均改动时保留本地设置。');
+        .setDesc('通过自有 Git 或同步盘同步配色、方案与侧栏显隐');
       const confirm = this.element(section,'div',undefined,'nf-profile-confirm');
       confirm.hidden = true;
       const message = this.element(confirm,'span','');
@@ -836,12 +818,11 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       section.dataset.settingsGroup = 'presets';
       new Setting(section)
         .setName('个人方案')
-        .setDesc('保存当前插件外观与配色快照，随时一键切换（不含原生字体字号）。')
         .setHeading();
-      const save = new Setting(section).setName('保存当前设置').setDesc('输入唯一名称，不会覆盖已有同名方案。');
+      const save = new Setting(section).setName('保存当前设置');
       const name = this.element(save.controlEl, 'input', undefined, 'tp-settings-preset-name');
       name.type = 'text';
-      name.placeholder = '方案名称';
+      name.placeholder = '输入方案名称';
       name.setAttribute('aria-label', '新方案名称');
       this.button(save.controlEl, '保存方案', async () => {
         const submittedName = name.value;
@@ -851,7 +832,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         if (name.value === submittedName) name.value = '';
         new Notice('个人方案已保存。');
       });
-      const choose = new Setting(section).setName('选择个人方案').setDesc('选择不会立即应用，点击“应用方案”后生效。');
+      const choose = new Setting(section).setName('已有方案');
       const select = this.element(choose.controlEl, 'select', undefined, 'tp-settings-preset-select');
       select.setAttribute('aria-label', '已保存的个人方案');
       const apply = this.button(choose.controlEl, '应用方案', async () => {

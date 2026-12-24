@@ -184,7 +184,7 @@ module.exports = class PersonalUI extends Plugin {
 
   resetSetting(key) {
     if (!Object.hasOwn(DEFAULTS, key)) return Promise.reject(new Error('未知设置项'));
-    this.settings[key] = key === 'collapseRibbon' ? true : DEFAULTS[key];
+    this.settings[key] = DEFAULTS[key];
     return this.saveSettings();
   }
 
@@ -339,8 +339,6 @@ module.exports = class PersonalUI extends Plugin {
   applySettings() {
     if (this.stopped) return;
     for (const [key, [variable, unit]] of Object.entries(CSS_SETTINGS)) document.body.style.setProperty(variable, this.settings[key] + unit);
-    document.body.classList.toggle('tp-tabs-close-always', this.settings.alwaysClose);
-    document.body.classList.toggle('nf-compact', this.settings.collapseRibbon);
     // Obsidian keeps the size on the device when per-vault font syncing is off.
     // An explicitly chosen 16px is also a preference, even though it is native's default.
     const useBookSize = this.app.vault?.getConfig?.('baseFontSize') == null
@@ -715,8 +713,8 @@ module.exports = class PersonalUI extends Plugin {
     this.restoreTabs();
     this.bar?.remove(); this.bar = null; this.fallback = null; this.topbarPins = null; this.topbarPinKey = '';
     document.body.classList.remove('tp-toolbar-enabled');
-    document.body.classList.remove('tp-tabs-close-always', 'tp-no-outline-fade', 'tp-no-file-fade');
-    document.body.classList.remove('nf-compact', 'nf-book-size');
+    document.body.classList.remove('tp-no-outline-fade', 'tp-no-file-fade');
+    document.body.classList.remove('nf-book-size');
     for (const [variable] of Object.values(CSS_SETTINGS)) document.body.style.removeProperty(variable);
     this.clearThemeOverrides();
   }

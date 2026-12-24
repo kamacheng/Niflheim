@@ -144,8 +144,8 @@ const SidebarController = (() => {
     if (!plugin.currentPanel(record)) return;
     const actions = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')];
     const roles = record.view.getViewType() === 'file-explorer'
-      ? [['create','.lucide-edit,.lucide-file-plus'],['folder','.lucide-folder-plus'],['filter'],['sort','.lucide-sort-asc,.lucide-sort-desc'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']]
-      : [['filter'],['collapse','.lucide-chevrons-down-up,.lucide-chevrons-up-down']];
+      ? [['create', '.lucide-edit,.lucide-file-plus'], ['folder', '.lucide-folder-plus'], ['filter'], ['sort', '.lucide-sort-asc,.lucide-sort-desc'], ['collapse', '.lucide-chevrons-down-up,.lucide-chevrons-up-down']]
+      : [['filter'], ['collapse', '.lucide-chevrons-down-up,.lucide-chevrons-up-down']];
     const ordered = [];
     for (const [role, selector] of roles) {
       if (role === 'filter') { if (record.filterButton) ordered.push(record.filterButton); continue; }
@@ -160,27 +160,27 @@ const SidebarController = (() => {
           event.stopPropagation?.();
           if (!plugin.currentPanel(record) || record.proxies.get(role)?.button !== button || !record.tools.contains(button) || !record.view.containerEl.querySelector('.nav-header')?.contains(native) || native.disabled || native.getAttribute('aria-disabled') === 'true') return;
           const rect = button.getBoundingClientRect();
-          const click = new native.ownerDocument.defaultView.MouseEvent('click', {bubbles:true,clientX:rect.left,clientY:rect.bottom});
+          const click = new native.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, clientX: rect.left, clientY: rect.bottom });
           // Native sort binds menu lifetime to currentTarget; the hidden source would close it after 500ms.
-          if (role === 'sort') Object.defineProperty(click, 'currentTarget', {value:button});
+          if (role === 'sort') Object.defineProperty(click, 'currentTarget', { value: button });
           native.dispatchEvent(click);
           plugin.schedule();
         });
-        proxy = {native,button}; record.proxies.set(role,proxy); record[role + 'Button'] = button;
+        proxy = { native, button }; record.proxies.set(role, proxy); record[role + 'Button'] = button;
       }
       const label = native.getAttribute('aria-label') || native.title || '';
       const icon = native.querySelector('svg')?.getAttribute('class')?.match(/lucide-([\w-]+)/)?.[1];
       if (proxy.button.getAttribute('aria-label') !== label) proxy.button.setAttribute('aria-label', label);
-      if (proxy.icon !== icon) { proxy.button.textContent = ''; if (icon) setIcon(proxy.button,icon); proxy.icon = icon; }
+      if (proxy.icon !== icon) { proxy.button.textContent = ''; if (icon) setIcon(proxy.button, icon); proxy.icon = icon; }
       const pressed = native.getAttribute('aria-pressed');
       if (pressed === null) proxy.button.removeAttribute('aria-pressed');
-      else if (proxy.button.getAttribute('aria-pressed') !== pressed) proxy.button.setAttribute('aria-pressed',pressed);
+      else if (proxy.button.getAttribute('aria-pressed') !== pressed) proxy.button.setAttribute('aria-pressed', pressed);
       proxy.button.disabled = !!native.disabled || native.getAttribute('aria-disabled') === 'true';
       ordered.push(proxy.button);
     }
     // Native state refreshes must not detach the keyboard-focused button.
-    ordered.forEach((button,index) => {
-      if (record.tools.children[index] !== button) record.tools.insertBefore(button,record.tools.children[index] || null);
+    ordered.forEach((button, index) => {
+      if (record.tools.children[index] !== button) record.tools.insertBefore(button, record.tools.children[index] || null);
     });
   }
 
@@ -211,7 +211,7 @@ const SidebarController = (() => {
       let record = plugin.panelTools.get(host);
       if (!record) {
         if (recents) {
-          record = {host, view, compact: false, recents: true, cleanups: []};
+          record = { host, view, compact: false, recents: true, cleanups: [] };
           record.tools = host.ownerDocument.createElement('div'); record.tools.className = 'tp-panel-tools'; host.append(record.tools);
           const syncButtons = () => {
             if (!plugin.currentPanel(record)) return;
@@ -228,26 +228,26 @@ const SidebarController = (() => {
           syncButtons();
           continue;
         }
-        record = {host, view, compact: true, open:false, cleanups:[], proxies:new Map()};
-        record.dispose = () => { record.disposed = true; for (const cleanup of record.cleanups) cleanup(); record.tools?.remove(); view.containerEl.classList.remove('tp-compact-navigation','tp-filter-open'); };
+        record = { host, view, compact: true, open: false, cleanups: [], proxies: new Map() };
+        record.dispose = () => { record.disposed = true; for (const cleanup of record.cleanups) cleanup(); record.tools?.remove(); view.containerEl.classList.remove('tp-compact-navigation', 'tp-filter-open'); };
         view.containerEl.classList.add('tp-compact-navigation');
         const input = view.search?.searchComponent?.inputEl;
         if (input) {
           record.input = input; record.open = !!input.value;
-          const original = {placeholder:input.getAttribute('placeholder'), label:input.getAttribute('aria-label')};
+          const original = { placeholder: input.getAttribute('placeholder'), label: input.getAttribute('aria-label') };
           const label = type === 'file-explorer' ? '筛选文件列表' : '筛选大纲';
-          input.setAttribute('placeholder',label + '…'); input.setAttribute('aria-label',label);
+          input.setAttribute('placeholder', label + '…'); input.setAttribute('aria-label', label);
           const currentInput = () => plugin.currentPanel(record) && view.search?.searchComponent?.inputEl === input && view.containerEl.contains(input);
           const change = () => { if (!currentInput()) return; if (input.value) record.open = true; plugin.schedule(); };
-          const key = e => { if (!currentInput() || e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); e.stopPropagation(); if (input.value) { input.value = ''; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true})); } else { record.open = false; updateFileFilter(record); record.filterButton?.focus(); } };
-          input.addEventListener('input',change); input.addEventListener('change',change); input.addEventListener('keydown',key,true);
-          record.cleanups.push(() => { input.removeEventListener('input',change); input.removeEventListener('change',change); input.removeEventListener('keydown',key,true); for (const [attr,value] of [['placeholder',original.placeholder],['aria-label',original.label]]) { if (value === null) input.removeAttribute(attr); else input.setAttribute(attr,value); } });
+          const key = e => { if (!currentInput() || e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); e.stopPropagation(); if (input.value) { input.value = ''; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true })); } else { record.open = false; updateFileFilter(record); record.filterButton?.focus(); } };
+          input.addEventListener('input', change); input.addEventListener('change', change); input.addEventListener('keydown', key, true);
+          record.cleanups.push(() => { input.removeEventListener('input', change); input.removeEventListener('change', change); input.removeEventListener('keydown', key, true); for (const [attr, value] of [['placeholder', original.placeholder], ['aria-label', original.label]]) { if (value === null) input.removeAttribute(attr); else input.setAttribute(attr, value); } });
           const clear = view.search.searchComponent.clearButtonEl;
           if (clear) {
             const role = clear.getAttribute('role'), tab = clear.getAttribute('tabindex');
             const keyClear = e => { if (currentInput() && view.search.searchComponent.clearButtonEl === clear && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); clear.click(); input.focus(); } };
-            clear.setAttribute('role','button'); clear.tabIndex = 0; clear.addEventListener('keydown',keyClear);
-            record.cleanups.push(() => { clear.removeEventListener('keydown',keyClear); for (const [attr,value] of [['role',role],['tabindex',tab]]) { if (value === null) clear.removeAttribute(attr); else clear.setAttribute(attr,value); } });
+            clear.setAttribute('role', 'button'); clear.tabIndex = 0; clear.addEventListener('keydown', keyClear);
+            record.cleanups.push(() => { clear.removeEventListener('keydown', keyClear); for (const [attr, value] of [['role', role], ['tabindex', tab]]) { if (value === null) clear.removeAttribute(attr); else clear.setAttribute(attr, value); } });
           }
         }
 
@@ -258,7 +258,7 @@ const SidebarController = (() => {
             syncFlatPanelTools(plugin, record, setIcon);
             if (!record.disposed && plugin.menuHost === host && plugin.menuIsCurrent && !plugin.menuIsCurrent()) plugin.closeMenu();
           });
-          observer.observe(nativeHeader, {subtree:true, childList:true, attributes:true, attributeFilter:['class','aria-pressed','aria-label','title','disabled','aria-disabled']});
+          observer.observe(nativeHeader, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-label', 'title', 'disabled', 'aria-disabled'] });
           record.cleanups.push(() => observer.disconnect());
         }
         plugin.panelTools.set(host, record);
@@ -315,10 +315,12 @@ const SidebarController = (() => {
         const mutation = new MutationObserver(update);
         mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
         el.addEventListener('scroll', update, { passive: true });
-        plugin.outlines.set(el, { update, dispose() {
-          observer.disconnect(); mutation.disconnect(); el.removeEventListener('scroll', update);
-          el.style.removeProperty('--tp-fade-top'); el.style.removeProperty('--tp-fade-bottom');
-        } });
+        plugin.outlines.set(el, {
+          update, dispose() {
+            observer.disconnect(); mutation.disconnect(); el.removeEventListener('scroll', update);
+            el.style.removeProperty('--tp-fade-top'); el.style.removeProperty('--tp-fade-bottom');
+          }
+        });
       }
       plugin.outlines.get(el).update();
     }

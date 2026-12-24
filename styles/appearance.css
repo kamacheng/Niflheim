@@ -776,8 +776,6 @@ body.tp-toolbar-enabled .tp-split-switcher > span:last-child {
     width: anchor-size(width, var(--tp-header-width));
   }
 }
-body.nf-active.nf-compact .workspace-ribbon:is(.mod-primary,.mod-left) { display: none; }
-body.nf-active.nf-compact { --ribbon-width: 0px; }
 body.nf-active.nf-book-size .workspace-leaf-content[data-type="markdown"] {
   --font-preferred-size: calc(18px * var(--preferred-text-scale, 1));
   --font-text-size: var(--font-preferred-size);
@@ -859,7 +857,6 @@ body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header.is-act
 }
 body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-icon { display: none; }
 body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-close-button { opacity: 0; }
-body.tp-toolbar-enabled.tp-tabs-close-always :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-close-button { opacity: .65; }
 body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header:is(:hover,:focus-within,.is-active) .workspace-tab-header-inner-close-button { opacity: .65; }
 body.tp-toolbar-enabled .tp-pane-header { display: flex; align-items: center; flex-wrap: nowrap; flex-shrink: 0; height: 36px; min-height: 36px; min-width: 0; gap: 1px; padding: 0 12px; border: 0; overflow-x: auto; }
 body.tp-toolbar-enabled .tp-pane-header > .workspace-tab-header-container-inner { min-width: 0; flex: 1 1 auto; gap: 2px; }

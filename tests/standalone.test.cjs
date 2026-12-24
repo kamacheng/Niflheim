@@ -36,14 +36,16 @@ test('new vaults start in graphite white and night slate dark palette',()=>{
     assert.equal(initial.darkSurface,'#24282b');
     assert.equal(initial.darkBorder,'#33393e');
     assert.equal(initial.darkHeading1,'#cad6df');
-    assert.equal(initial.collapseRibbon,true);
+    assert.equal(Object.hasOwn(initial,'collapseRibbon'),false);
+    assert.equal(Object.hasOwn(initial,'alwaysClose'),false);
   }
 });
-test('existing vaults keep explicit base colors, prior palettes, custom values and UI preferences',()=>{
-  const older={settingsVersion:2,lightText:null,lightBackground:null,tabWidth:282};
+test('existing vaults keep explicit base colors, prior palettes, custom values and drop removed legacy toggles',()=>{
+  const older={settingsVersion:2,lightText:null,lightBackground:null,tabWidth:282,collapseRibbon:true,alwaysClose:true};
   assert.equal(model.colorPaletteId(model.initialSettings(older)),'default');
   assert.equal(model.initialSettings(older).tabWidth,282);
-  assert.equal(model.initialSettings(older).collapseRibbon,false);
+  assert.equal(Object.hasOwn(model.initialSettings(older),'collapseRibbon'),false);
+  assert.equal(Object.hasOwn(model.initialSettings(older),'alwaysClose'),false);
   const custom={...model.applyColorPalette({},'rose-ash'),darkHeading2:'#543210',headingSize4:2,tabWidth:252};
   assert.deepEqual(model.initialSettings(custom),custom);
   assert.equal(model.initialSettings({lightText:'#123456'}).lightText,'#123456');
