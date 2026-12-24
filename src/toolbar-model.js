@@ -4,6 +4,30 @@ const ToolbarModel = (() => {
     'outgoing-link', 'all-properties', 'file-properties', 'localgraph',
     'starred', 'sync', 'graph', 'file-recovery'
   ]);
+  const LEFT_SIDEBAR_TYPES = new Set([
+    'file-explorer', 'search', 'bookmarks', 'starred', 'niflheim-recent-documents'
+  ]);
+  const NON_SIDEBAR_VIEWS = new Set([
+    'empty', 'markdown', 'image', 'pdf', 'audio', 'video', 'canvas', 'bases',
+    'graph', 'release-notes', 'webviewer', 'file-recovery', 'diff-view',
+    'split-diff-view', 'deferred', 'sync-activity', 'publish-changes', 'footnotes'
+  ]);
+  const KNOWN_TITLES = Object.freeze({
+    'file-explorer': '文件列表',
+    'search': '搜索',
+    'bookmarks': '书签',
+    'tag': '标签',
+    'outline': '大纲',
+    'backlink': '反向链接',
+    'outgoing-link': '出链',
+    'all-properties': '全部属性',
+    'file-properties': '当前笔记属性',
+    'localgraph': '局部关系图谱',
+    'niflheim-recent-documents': '最近文档',
+    'git-view': 'Git 源码管理',
+    'git-history-view': 'Git 历史记录',
+    'better-md-diff-view': 'Git 差异'
+  });
   function normalizeHiddenViews(value) {
     const list = Array.isArray(value) ? value : [];
     return [...new Set(
@@ -26,12 +50,22 @@ const ToolbarModel = (() => {
   function displayName(type, title) {
     if (type === 'all-properties') return '全部属性';
     if (type === 'git-view') return 'Git 源码管理';
-    return title;
+    if (title && title !== type) return title;
+    return Object.hasOwn(KNOWN_TITLES, type) ? KNOWN_TITLES[type] : (title || type);
   }
   function sidebarPanelSource(type) {
     if (type === 'niflheim-recent-documents') return 'Niflheim';
     if (CORE_SIDEBAR_TYPES.has(type)) return '内置';
     return '第三方插件';
+  }
+  function defaultSidebarSide(type) {
+    return LEFT_SIDEBAR_TYPES.has(type) ? 'left' : 'right';
+  }
+  function isSidebarCandidate(type, extensionTypes = []) {
+    if (typeof type !== 'string' || !type) return false;
+    if (NON_SIDEBAR_VIEWS.has(type)) return false;
+    if (Array.isArray(extensionTypes) && extensionTypes.includes(type)) return false;
+    return true;
   }
   function formatHotkey(hotkey, mac = false) {
     if (!hotkey || typeof hotkey !== 'object' || typeof hotkey.key !== 'string' || !hotkey.key) return '';
@@ -55,6 +89,9 @@ const ToolbarModel = (() => {
     }
     return first.concat(rest);
   }
-  return { normalizePrefs, normalizeHiddenViews, displayName, sidebarPanelSource, formatHotkey, filterActions };
+  return {
+    normalizePrefs, normalizeHiddenViews, displayName, sidebarPanelSource,
+    defaultSidebarSide, isSidebarCandidate, formatHotkey, filterActions
+  };
 })();
 module.exports = ToolbarModel;

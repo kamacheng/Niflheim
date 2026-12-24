@@ -45,7 +45,8 @@ const SidebarController = (() => {
   function collectSidebarPanels(plugin, toolbarModel) {
     const hidden = new Set(Array.isArray(plugin.toolbarPrefs?.hiddenSidebarViews) ? plugin.toolbarPrefs.hiddenSidebarViews : []);
     const workspace = plugin.app?.workspace;
-    const result = { left: [], right: [], orphan: [] };
+    const known = plugin.knownSidebarMeta ||= new Map();
+    const result = { left: [], right: [], available: [], orphan: [] };
     const seenAll = new Set();
     const readSide = (side, split) => {
       if (!workspace || !split) return;
@@ -65,7 +66,8 @@ const SidebarController = (() => {
         seenAll.add(type);
         const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle || type) : (rawTitle || type);
         const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
-        result[side].push({ type, title, source, hidden: hidden.has(type) });
+        known.set(type, { title, side });
+        result[side].push({ type, title, source, side, hidden: hidden.has(type) });
       };
       for (const leaf of leaves) {
         const type = leaf.tabHeaderEl?.dataset?.type
@@ -92,13 +94,50 @@ const SidebarController = (() => {
     };
     readSide('left', workspace?.leftSplit);
     readSide('right', workspace?.rightSplit);
+
+    // Discover registered sidebar-capable views not currently open (e.g., re-enabled third-party plugins).
+    const registry = plugin.app?.viewRegistry;
+    const viewTypes = registry?.viewByType ? Object.keys(registry.viewByType) : [];
+    const extTypes = registry?.typeByExtension ? Object.values(registry.typeByExtension) : [];
+    const manifests = plugin.app?.plugins?.manifests ? Object.values(plugin.app.plugins.manifests) : [];
+    const seenAvailable = new Set();
+    for (const type of viewTypes) {
+      if (seenAll.has(type) || seenAvailable.has(type)) continue;
+      if (toolbarModel?.isSidebarCandidate && !toolbarModel.isSidebarCandidate(type, extTypes)) continue;
+      seenAvailable.add(type);
+      const cached = known.get(type);
+      const matchedManifest = manifests.find(m => m?.id && (type === m.id || type.startsWith(m.id + '-') || type.startsWith(m.id + ':')));
+      const knownTitle = toolbarModel?.displayName ? toolbarModel.displayName(type, '') : '';
+      const title = cached?.title || (knownTitle && knownTitle !== type ? knownTitle : '') || matchedManifest?.name || type;
+      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+      const side = cached?.side || (toolbarModel?.defaultSidebarSide ? toolbarModel.defaultSidebarSide(type) : 'right');
+      result.available.push({ type, title, source, side, hidden: true, unopened: true });
+    }
+
     for (const type of hidden) {
-      if (seenAll.has(type)) continue;
-      const title = toolbarModel?.displayName ? toolbarModel.displayName(type, type) : type;
+      if (seenAll.has(type) || seenAvailable.has(type)) continue;
+      const cached = known.get(type);
+      const title = toolbarModel?.displayName ? toolbarModel.displayName(type, cached?.title || type) : (cached?.title || type);
       const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
       result.orphan.push({ type, title, source, hidden: true });
     }
     return result;
+  }
+
+  async function openSidebarPanel(plugin, type, preferredSide) {
+    const workspace = plugin.app?.workspace;
+    if (!workspace || !type) return false;
+    const existing = workspace.getLeavesOfType?.(type) || [];
+    const inSidebar = existing.find(leaf => {
+      const root = leaf.getRoot?.();
+      return root === workspace.leftSplit || root === workspace.rightSplit;
+    });
+    if (inSidebar) return true;
+    const side = preferredSide === 'left' ? 'left' : 'right';
+    const leaf = side === 'left' ? workspace.getLeftLeaf?.(false) : workspace.getRightLeaf?.(false);
+    if (!leaf || typeof leaf.setViewState !== 'function') throw new Error('当前无法自动加入该侧栏面板，请尝试从命令面板打开。');
+    await leaf.setViewState({ type, active: false });
+    return true;
   }
 
   function syncFlatPanelTools(plugin, record, setIcon) {
@@ -303,7 +342,7 @@ const SidebarController = (() => {
   }
 
   return {
-    syncSidebarHeaders, collectSidebarPanels, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
+    syncSidebarHeaders, collectSidebarPanels, openSidebarPanel, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
     syncImageEditors, syncFileReveals, syncNavigationFades, disposeSidebar
   };
 })();

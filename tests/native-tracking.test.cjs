@@ -117,9 +117,9 @@ test('navigation native toggles preserve initial states and use native clicks, n
     const f=fixture(),file=f.native('file-explorer',initial),outline=f.native('outline',initial);
     f.p.app.workspace.activeLeaf={view:{getViewType:()=> 'git-view'}};
     f.tab.display();f.tab.showPage('navigation');
-    for(const [native,label,group] of [[file,'自动定位当前文件','files'],[outline,'跟随当前章节','outline']]){
+    for(const [native,label] of [[file,'自动定位当前文件'],[outline,'跟随当前章节']]){
       const row=f.row(label);assert.ok(row,`missing native setting ${label}`);
-      assert.equal(row.settingEl.parentElement.dataset.settingsGroup,group);
+      assert.equal(row.settingEl.parentElement.dataset.settingsGroup,'workspace-quick');
       assert.equal(row.toggle.value,initial);assert.equal(row.toggle.disabled,false);assert.equal(native.clicks,0);
       row.toggle.setValue(!initial);assert.equal(native.view[native.field],!initial);assert.equal(native.clicks,1);
       row.toggle.setValue(!initial);assert.equal(native.clicks,1,'same requested value is a no-op');

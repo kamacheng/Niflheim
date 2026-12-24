@@ -109,6 +109,18 @@ module.exports = class PersonalUI extends Plugin {
     return SidebarController.collectSidebarPanels(this, ToolbarModel);
   }
 
+  async openSidebarView(type, preferredSide) {
+    const clean = typeof type === 'string' ? type.trim() : '';
+    if (!clean || this.stopped) return;
+    await SidebarController.openSidebarPanel(this, clean, preferredSide || ToolbarModel.defaultSidebarSide(clean));
+    if (Array.isArray(this.toolbarPrefs?.hiddenSidebarViews) && this.toolbarPrefs.hiddenSidebarViews.includes(clean)) {
+      await this.setSidebarViewHidden(clean, false);
+    } else if (!this.stopped) {
+      this.syncSidebarHeaders();
+      this.schedule();
+    }
+  }
+
   setSidebarViewHidden(type, hidden) {
     const clean = typeof type === 'string' ? type.trim() : '';
     if (!clean) return Promise.resolve();

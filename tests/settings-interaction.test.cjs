@@ -66,6 +66,7 @@ test('profile import still refreshes the workspace when its settings window clos
 
 test('reset confirmation returns focus on cancel and success despite disabling blur', async t => {
   const {tab, p, button, document} = ui(t);
+  tab.showPage('presets');
   const trigger = button('全部恢复…');
   trigger.focus(); trigger.click(); await tick();
   const confirm = button('确认恢复全部'), cancel = button('取消', confirm.parentElement);
@@ -144,7 +145,7 @@ test('restore group labels state exact scope without changing reset behavior or 
   const {p, q} = ui(t);
   const colors = q('[data-settings-group="colors"]'), headings = q('[data-settings-group="headings"]');
   assert.equal(colors.querySelector('button').textContent, '恢复本组配色');
-  assert.ok(colors.firstElementChild.textContent.includes('本组恢复石墨白和夜石深色，保留标题颜色。'));
+  assert.ok(colors.textContent.includes('本组恢复石墨白和夜石深色，保留标题颜色。'));
   assert.ok(headings.firstElementChild.textContent.includes('恢复 H1–H6 排版与浅／深色颜色，以及标题装饰。'));
   assert.equal(headings.querySelector('button').textContent, '恢复本组');
   assert.equal(q('[data-settings-group="typography"] button').textContent, '恢复本组');
@@ -239,22 +240,27 @@ test('focus below sticky navigation uses measured geometry only on focus, includ
   tab.hide(); input.focus(); assert.equal(host.scrollTop, 130, 'hidden view unbinds');
 });
 
-test('settings header renders plugin version from manifest and exposes focus and preview controls', t => {
+test('settings header renders plugin version and organizes 4 clean pages with workspace focus/tuning and presets reset', t => {
   const {p, tab, q} = ui(t);
   assert.equal(q('.tp-settings-version'), null);
-  p.manifest = {id: 'niflheim', version: '2.3.0'};
+  p.manifest = {id: 'niflheim', version: '2.5.0'};
   tab.display();
-  assert.equal(q('.tp-settings-version')?.textContent, 'v2.3.0');
+  assert.equal(q('.tp-settings-version')?.textContent, 'v2.5.0');
   assert.equal(tab.activePage, 'colors');
+  assert.deepEqual([...tab.panels.keys()], ['colors', 'typography', 'navigation', 'presets']);
   const previewBtn = q('.nf-preview-mode');
   assert.ok(previewBtn);
   const before = previewBtn.textContent;
   previewBtn.click();
   assert.notEqual(previewBtn.textContent, before);
-  tab.showPage('focus');
+  // Reset-all lives inside presets page rather than cluttering daily pages.
+  assert.equal(q('[data-settings-group="reset-all"]').closest('.tp-settings-panel'), tab.panels.get('presets'));
+  // Boolean toggles stay clean without redundant reset buttons.
+  assert.equal(q('[data-setting-key="headingRail"] button'), null);
+  tab.showPage('navigation');
   assert.ok(q('[data-setting-key="focusDefaultParagraph"]'));
   assert.ok(q('[data-setting-key="focusDefaultTypewriter"]'));
   assert.ok(q('[data-setting-key="focusDimOpacity"]'));
-  tab.showPage('navigation');
   assert.ok(q('[data-setting-key="topbarPins"]'));
+  assert.equal(q('[data-settings-group="workspace-tuning"] details').open, false);
 });

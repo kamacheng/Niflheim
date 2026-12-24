@@ -30,7 +30,7 @@ test('built-in palettes and live preview live at the top of the default colors p
   assert.equal(colors.firstElementChild,preview);
   assert.equal(section.parentElement,colors);
   assert.ok(q('.tp-settings-nav').compareDocumentPosition(colors)&dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
-  for(const page of ['colors','typography','navigation','focus','presets']){
+  for(const page of ['colors','typography','navigation','presets']){
     tab.showPage(page);
     assert.equal(section.closest('[hidden]')===null,page==='colors');
   }

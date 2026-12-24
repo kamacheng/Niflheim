@@ -1,11 +1,14 @@
 /* Native settings UI. Bundler removes the final CommonJS export. */
 function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
   const pages = [
-    ['colors', '外观与配色', ['colors']],
-    ['typography', '正文与标题', ['typography', 'headings']],
-    ['navigation', '导航与工作台', ['tabs', 'sidebar', 'files', 'outline']],
-    ['focus', '专注模式', ['focus']],
-    ['presets', '方案与同步', []]
+    ['colors', '外观'],
+    ['typography', '排版'],
+    ['navigation', '工作区'],
+    ['presets', '方案与同步']
+  ];
+  const TUNING_KEYS = [
+    'tabWidth', 'sidebarFont', 'sidebarPadding', 'navigationPadding',
+    'fileFont', 'fileHeight', 'fileFade', 'outlineFont', 'outlineHeight', 'fadeSize'
   ];
   let nextId = 0;
   const hex = value => {
@@ -14,6 +17,8 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     if (/^#[0-9a-f]{3}$/i.test(text)) return '#' + [...text.slice(1)].map(c => c + c).join('').toUpperCase();
     return null;
   };
+  const fieldByKey = key => model.fields.find(f => f.key === key);
+
   return class PersonalSettings extends PluginSettingTab {
     constructor(app, plugin) {
       super(app, plugin);
@@ -87,7 +92,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       if (typeof version === 'string' && version.trim()) {
         this.element(header, 'span', `v${version.trim()}`, 'tp-settings-version');
       }
-      this.element(this.root, 'p', '内置外观已启用。修改即时预览并自动保存，停用插件后恢复原有外观。', 'tp-settings-intro');
+      this.element(this.root, 'p', '修改即时生效并自动保存，停用插件即恢复原生外观。', 'tp-settings-intro');
       const nav = this.element(this.root, 'nav', undefined, 'tp-settings-nav');
       nav.setAttribute('aria-label', '外观与布局设置分类');
       const root = this.root, viewToken = this.paletteViewToken;
@@ -100,7 +105,8 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       };
       root.addEventListener('focusin', keepFocusVisible);
       this.focusVisibilityCleanup = () => root.removeEventListener('focusin', keepFocusVisible);
-      for (const [id, label, groups] of pages) {
+
+      for (const [id, label] of pages) {
         const panel = this.element(this.root, 'section', undefined, 'tp-settings-panel');
         panel.id = `tp-settings-panel-${++nextId}`;
         panel.setAttribute('aria-label', label);
@@ -108,17 +114,153 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         const button = this.button(nav, label, () => this.showPage(id));
         button.setAttribute('aria-controls', panel.id);
         this.navButtons.set(id, button);
-        if (id === 'colors') this.renderColorPalettes(panel);
-        if (id === 'presets') this.renderPresets(panel);
-        else for (const group of groups) {
-          if (group === 'sidebar') this.renderSidebarPanels(panel);
-          this.renderGroup(panel, group);
+        if (id === 'colors') this.renderColorsPage(panel);
+        else if (id === 'typography') this.renderTypographyPage(panel);
+        else if (id === 'navigation') this.renderWorkspacePage(panel);
+        else if (id === 'presets') this.renderPresetsPage(panel);
+      }
+      if (!this.panels.has(this.activePage)) this.activePage = 'colors';
+      this.showPage(this.activePage, false);
+      this.updateMode();
+    }
+
+    renderColorsPage(panel) {
+      this.renderColorPalettes(panel);
+      const fields = model.fields.filter(field => field.group === 'colors');
+      const section = this.element(panel, 'section', undefined, 'tp-settings-group');
+      section.dataset.settingsGroup = 'colors';
+      const custom = this.details(section, '单色微调（浅色／深色）', 'colors-custom');
+      const scope = new Setting(custom)
+        .setName('恢复单色微调')
+        .setDesc('本组恢复石墨白和夜石深色，保留标题颜色。');
+      this.button(scope.controlEl, '恢复本组配色', async () => {
+        const pending = this.plugin.resetGroup('colors');
+        for (const field of fields) this.refreshers.get(field.key)?.();
+        this.refreshers.get('palettes')?.();
+        await pending;
+      });
+      this.modeSelector(custom);
+      for (const field of fields) this.renderField(custom, field);
+    }
+
+    renderTypographyPage(panel) {
+      const typoFields = model.fields.filter(field => field.group === 'typography');
+      const typoSection = this.element(panel, 'section', undefined, 'tp-settings-group');
+      typoSection.dataset.settingsGroup = 'typography';
+      const typoHead = new Setting(typoSection).setName('正文').setHeading();
+      this.button(typoHead.controlEl, '恢复本组', async () => {
+        const pending = this.plugin.resetGroup('typography');
+        for (const field of typoFields) this.refreshers.get(field.key)?.();
+        await pending;
+      });
+      const appearance = new Setting(typoSection)
+        .setName('字体与正文字号')
+        .setDesc('优先使用原生设置；未指定时默认采用霞鹜文楷与 18 px。');
+      this.button(appearance.controlEl, '打开原生外观设置', () => this.plugin.openAppearance());
+      this.renderFieldSet(typoSection, typoFields, 'typography', '更多排版微调（段距与上下留白）');
+
+      const headFields = model.fields.filter(field => field.group === 'headings');
+      const headSection = this.element(panel, 'section', undefined, 'tp-settings-group');
+      headSection.dataset.settingsGroup = 'headings';
+      const headHeading = new Setting(headSection)
+        .setName('标题')
+        .setDesc('恢复 H1–H6 排版与浅／深色颜色，以及标题装饰。')
+        .setHeading();
+      this.button(headHeading.controlEl, '恢复本组', async () => {
+        const pending = this.plugin.resetGroup('headings');
+        for (const field of headFields) this.refreshers.get(field.key)?.();
+        this.refreshers.get('palettes')?.();
+        await pending;
+      });
+      for (const field of headFields.filter(item => !item.level)) this.renderField(headSection, field);
+      const levels = this.details(headSection, '自定义 H1–H6 样式', 'headings-levels');
+      this.modeSelector(levels);
+      for (let level = 1; level <= 6; level++) {
+        const subset = headFields.filter(field => field.level === level);
+        if (!subset.length) continue;
+        const details = this.details(levels, `H${level} 标题`, `heading-${level}`);
+        this.renderFieldSet(details, subset, `heading-${level}`, '字重与段前／段后留白');
+      }
+    }
+
+    renderWorkspacePage(panel) {
+      // 1. High-frequency behavior toggles.
+      const quick = this.element(panel, 'section', undefined, 'tp-settings-group');
+      quick.dataset.settingsGroup = 'workspace-quick';
+      new Setting(quick).setName('常用行为').setHeading();
+      for (const key of ['collapseRibbon', 'alwaysClose']) {
+        const field = fieldByKey(key);
+        if (field) this.renderField(quick, field);
+      }
+      this.renderNativeTracking(quick, 'files');
+      this.renderNativeTracking(quick, 'outline');
+      const topbarPins = fieldByKey('topbarPins');
+      if (topbarPins) this.renderField(quick, topbarPins);
+
+      // 2. Sidebar tab visibility manager (including unopened registered views).
+      this.renderSidebarPanels(panel);
+
+      // 3. Focus mode settings.
+      const focusFields = model.fields.filter(field => field.group === 'focus');
+      const focusSection = this.element(panel, 'section', undefined, 'tp-settings-group');
+      focusSection.dataset.settingsGroup = 'focus';
+      const focusHead = new Setting(focusSection)
+        .setName('专注模式')
+        .setDesc('顶缘悬停或按 F6 呼出控制条，按 Escape 退出；同组切文档保持专注。')
+        .setHeading();
+      this.button(focusHead.controlEl, '恢复本组', async () => {
+        const pending = this.plugin.resetGroup('focus');
+        for (const field of focusFields) this.refreshers.get(field.key)?.();
+        await pending;
+      });
+      for (const field of focusFields) this.renderField(focusSection, field);
+
+      // 4. Folded sizing, padding & fade fine-tuning.
+      const tuningSection = this.element(panel, 'section', undefined, 'tp-settings-group tp-workspace-tuning');
+      tuningSection.dataset.settingsGroup = 'workspace-tuning';
+      const tuning = this.details(tuningSection, '尺寸与渐隐微调（标签宽度、侧栏字号、留白与渐隐）', 'workspace-tuning');
+      const tuningReset = new Setting(tuning)
+        .setName('尺寸默认值')
+        .setDesc('恢复下方标签栏、侧栏、文件列表与目录的所有字号、留白及渐隐数值。');
+      this.button(tuningReset.controlEl, '恢复尺寸默认', async () => {
+        let pending;
+        for (const key of TUNING_KEYS) {
+          const field = fieldByKey(key);
+          if (field) this.plugin.settings[key] = field.defaultValue;
+        }
+        pending = this.plugin.saveSettings();
+        for (const key of TUNING_KEYS) this.refreshers.get(key)?.();
+        await pending;
+      });
+      const groups = [
+        ['标签栏', ['tabWidth']],
+        ['侧栏与导航', ['sidebarFont', 'sidebarPadding', 'navigationPadding']],
+        ['文件列表', ['fileFont', 'fileHeight', 'fileFade']],
+        ['目录大纲', ['outlineFont', 'outlineHeight', 'fadeSize']]
+      ];
+      for (const [title, keys] of groups) {
+        this.element(tuning, 'div', title, 'tp-settings-subhead');
+        for (const key of keys) {
+          const field = fieldByKey(key);
+          if (field) this.renderField(tuning, field);
         }
       }
-      const footer = new Setting(this.root)
+    }
+
+    renderPresetsPage(panel) {
+      this.renderPresets(panel);
+      this.renderSharedProfile(panel);
+      this.renderResetAll(panel);
+    }
+
+    renderResetAll(parent) {
+      const viewToken = this.paletteViewToken;
+      const section = this.element(parent, 'section', undefined, 'tp-settings-group tp-settings-reset-zone');
+      section.dataset.settingsGroup = 'reset-all';
+      const footer = new Setting(section)
         .setName('恢复全部外观设置')
         .setDesc('恢复石墨白和默认布局，保留已保存的个人方案及原生外观设置。');
-      const confirmation = this.element(this.root, 'div', undefined, 'tp-settings-confirm');
+      const confirmation = this.element(section, 'div', undefined, 'tp-settings-confirm');
       confirmation.hidden = true;
       this.element(confirmation, 'span', '确定恢复全部插件设置？');
       const resetAll = this.button(footer.controlEl, '全部恢复…', () => {
@@ -141,8 +283,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         confirmation.hidden = true;
         if (resetAll.isConnected && !resetAll.disabled) resetAll.focus();
       });
-      this.showPage(this.activePage, false);
-      this.updateMode();
     }
 
     renderColorPreview(parent) {
@@ -200,10 +340,17 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     renderColorPalettes(parent) {
       this.renderColorPreview(parent);
       const clearers = [], refreshers = [];
-      const renderDeck = ({ariaLabel, heading, list, mode, resetLabel, resetAttr, note, getId, defaultId, apply, reset}) => {
+      const renderDeck = ({ariaLabel, heading, list, mode, resetLabel, resetAttr, getId, defaultId, apply, reset}) => {
         const section = this.element(parent, 'section', undefined, 'tp-palette-section');
         section.setAttribute('aria-label', ariaLabel);
-        this.element(section, 'h3', heading);
+        const head = this.element(section, 'div', undefined, 'tp-palette-head');
+        const headInfo = this.element(head, 'div', undefined, 'tp-palette-head-info');
+        this.element(headInfo, 'h3', heading);
+        const status = this.element(headInfo, 'span', '', 'tp-palette-status');
+        status.setAttribute('aria-live', 'polite');
+        const resetBtn = this.element(head, 'button', resetLabel, 'tp-palette-reset');
+        resetBtn.type = 'button';
+        resetBtn.setAttribute(resetAttr, '');
         const grid = this.element(section, 'div', undefined, 'tp-palette-grid');
         const cards = new Map();
         const viewToken = this.paletteViewToken;
@@ -220,7 +367,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
             await pending;
             if (current === revision) saveState = '';
           } catch (error) {
-            if (current === revision) saveState = ' · 保存失败，请再次点击配色或恢复按钮重试';
+            if (current === revision) saveState = ' · 保存失败，请重试';
             if (live()) new Notice(`Niflheim 配色保存失败：${error && error.message ? error.message : String(error)}`);
           }
           if (live()) refresh();
@@ -246,13 +393,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           button.addEventListener('click', () => { void run(() => apply(palette.id)); });
           cards.set(palette.id, {button, check});
         }
-        const status = this.element(section, 'p', '', 'tp-palette-status');
-        status.setAttribute('aria-live', 'polite');
-        const resetBtn = this.element(section, 'button', resetLabel, 'tp-palette-reset');
-        resetBtn.type = 'button';
-        resetBtn.setAttribute(resetAttr, '');
         resetBtn.addEventListener('click', () => { void run(() => reset()); });
-        this.element(section, 'p', note, 'tp-palette-note');
         const refresh = () => {
           const id = getId(this.plugin.settings);
           for (const [key, {button, check}] of cards) {
@@ -261,7 +402,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           }
           resetBtn.setAttribute('aria-pressed', String(id === defaultId));
           const name = list.find(p => p.id === id)?.name;
-          status.textContent = (id === 'default' ? '当前：基础配色' : name ? `当前：${name}` : '当前：自定义') + saveState;
+          status.textContent = (id === 'default' ? '基础配色' : name ? name : '自定义') + saveState;
         };
         clearers.push(() => {
           if (!live()) return;
@@ -273,9 +414,8 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         refresh();
       };
       renderDeck({
-        ariaLabel: '内置亮色配色', heading: '亮色配色', list: model.BUILTIN_PALETTES, mode: 'light',
+        ariaLabel: '内置亮色配色', heading: '浅色配色', list: model.BUILTIN_PALETTES, mode: 'light',
         resetLabel: '恢复石墨白', resetAttr: 'data-palette-reset',
-        note: '仅修改亮色配色，不切换当前明暗模式；深色、排版和布局保持不变。',
         getId: s => model.colorPaletteId(s), defaultId: model.defaultPalette,
         apply: id => this.plugin.applyColorPalette(id), reset: () => this.plugin.resetColorPalette()
       });
@@ -283,7 +423,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         renderDeck({
           ariaLabel: '内置深色配色', heading: '深色配色', list: model.BUILTIN_DARK_PALETTES, mode: 'dark',
           resetLabel: '恢复夜石', resetAttr: 'data-dark-palette-reset',
-          note: '仅修改深色配色，不切换当前明暗模式；亮色、排版和布局保持不变。',
           getId: s => model.darkPaletteId(s), defaultId: model.defaultDarkPalette,
           apply: id => this.plugin.applyDarkPalette(id), reset: () => this.plugin.resetDarkPalette()
         });
@@ -293,6 +432,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     }
 
     showPage(id, remember = true) {
+      if (!this.panels.has(id)) return;
       for (const kind of ['files', 'outline']) this.refreshers.get(`native:${kind}`)?.();
       this.refreshers.get('sidebar-panels')?.();
       if (remember) this.pageScroll.set(this.activePage, this.containerEl.scrollTop);
@@ -307,7 +447,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
 
     modeSelector(parent) {
       const row = new Setting(parent).setName('编辑的配色模式')
-        .setDesc('只选择要修改的浅色／深色配色，不切换当前应用主题。');
+        .setDesc('选择要微调浅色还是深色，不切换当前应用主题。');
       const select = this.element(row.controlEl, 'select');
       select.setAttribute('aria-label', '编辑的配色模式');
       for (const [value, label] of [['light', '浅色配色'], ['dark', '深色配色']]) {
@@ -327,44 +467,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
     updateMode() {
       for (const select of this.modeSelectors) select.value = this.colorMode;
       for (const [row, mode] of this.modeRows) row.hidden = mode !== this.colorMode;
-    }
-
-    renderGroup(parent, id) {
-      const group = model.GROUPS.find(item => item.id === id);
-      const fields = model.fields.filter(field => field.group === id);
-      const section = this.element(parent, 'section', undefined, 'tp-settings-group');
-      section.dataset.settingsGroup = id;
-      const heading = new Setting(section).setName(group ? group.label : id).setHeading();
-      if (id === 'colors') heading.setDesc('本组恢复石墨白和夜石深色，保留标题颜色。');
-      if (id === 'headings') heading.setDesc('恢复 H1–H6 排版与浅／深色颜色，以及标题装饰。');
-      if (id === 'focus') heading.setDesc('鼠标滑至顶缘或按 F6 呼出专注控制条，按 Escape 退出；同组切文档保持专注。');
-      this.button(heading.controlEl, id === 'colors' ? '恢复本组配色' : '恢复本组', async () => {
-        const pending = this.plugin.resetGroup(id);
-        for (const field of fields) this.refreshers.get(field.key)?.();
-        this.refreshers.get('palettes')?.();
-        await pending;
-      });
-      if (id === 'typography') {
-        const appearance = new Setting(section).setName('字体与正文字号').setDesc('优先使用原生设置。未指定时，正文优先使用霞鹜文楷和 18 px 字号。');
-        this.button(appearance.controlEl, '打开原生外观设置', () => this.plugin.openAppearance());
-      }
-      if (id === 'files' || id === 'outline') this.renderNativeTracking(section, id);
-      if (id === 'colors') {
-        const custom = this.details(section, '自定义单色微调（浅色／深色）', 'colors-custom');
-        this.modeSelector(custom);
-        this.renderFieldSet(custom, fields, id);
-        return;
-      }
-      if (fields.some(field => field.mode)) this.modeSelector(section);
-      if (id === 'headings') {
-        this.renderFieldSet(section, fields.filter(field => !field.level), id);
-        for (let level = 1; level <= 6; level++) {
-          const subset = fields.filter(field => field.level === level);
-          if (!subset.length) continue;
-          const details = this.details(section, `H${level} 标题`, `heading-${level}`);
-          this.renderFieldSet(details, subset, `heading-${level}`);
-        }
-      } else this.renderFieldSet(section, fields, id);
     }
 
     renderNativeTracking(parent, kind) {
@@ -400,8 +502,8 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           toggle.setDisabled(!target);
         } finally { refreshing = false; }
         const behavior = kind === 'files' ? '切换文档时，在文件列表中定位当前文件。' : '正文光标移动时，大纲跟随对应章节。';
-        row.setDesc(target ? behavior + '由 Obsidian 保存，不受个人方案或恢复设置影响。' + (target.count > 1 ? `仅控制第 ${target.index}/${target.count} 个可用视图，优先当前活动视图。` : '')
-          : `暂不可用。请启用${kind === 'files' ? '文件列表' : '大纲'}核心插件并打开对应面板，加载后会自动恢复。`);
+        row.setDesc(target ? behavior + '（由 Obsidian 原生保存）' + (target.count > 1 ? ` 仅控制第 ${target.index}/${target.count} 个可用视图。` : '')
+          : `暂不可用，请启用${kind === 'files' ? '文件列表' : '大纲'}核心插件并打开对应面板。`);
       };
       row.addToggle(component => {
         toggle = component;
@@ -429,7 +531,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       section.dataset.settingsGroup = 'sidebar-panels';
       const heading = new Setting(section)
         .setName('侧栏页签显示')
-        .setDesc('控制左右侧栏顶部显示哪些面板图标（涵盖内置与第三方插件）。隐藏后不卸载面板，随时可勾选恢复，停用插件自动还原。')
+        .setDesc('控制左右侧栏显示哪些面板图标（含内置与第三方插件），停用插件自动还原。')
         .setHeading();
       let disposed = false;
       const refs = [];
@@ -454,7 +556,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       const refresh = () => {
         if (disposed) return;
         if (!this.containerEl.isConnected || !section.isConnected || this.plugin.stopped) { dispose(); return; }
-        const inventory = this.plugin.getSidebarPanels() || { left: [], right: [], orphan: [] };
+        const inventory = this.plugin.getSidebarPanels() || { left: [], right: [], available: [], orphan: [] };
         const hiddenCount = Array.isArray(this.plugin.toolbarPrefs?.hiddenSidebarViews) ? this.plugin.toolbarPrefs.hiddenSidebarViews.length : 0;
         resetBtn.disabled = hiddenCount === 0;
         resetBtn.textContent = hiddenCount > 0 ? `全部显示（已隐藏 ${hiddenCount}）` : '全部显示';
@@ -463,10 +565,11 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           ['left', '左侧栏', inventory.left || []],
           ['right', '右侧栏', inventory.right || []]
         ];
-        if (inventory.orphan?.length) buckets.push(['orphan', '其他已保存的隐藏项（当前未打开）', inventory.orphan]);
+        if (inventory.available?.length) buckets.push(['available', '未在侧栏打开（开启后加入侧栏）', inventory.available]);
+        if (inventory.orphan?.length) buckets.push(['orphan', '其他已保存的隐藏项（对应插件未启用）', inventory.orphan]);
         const nonEmpty = buckets.filter(([, , items]) => items.length > 0);
         if (!nonEmpty.length) {
-          this.element(listHost, 'p', '当前未检测到已打开的侧栏面板。展开左右侧栏后会自动同步列表。', 'tp-sidebar-panels-empty');
+          this.element(listHost, 'p', '当前未检测到可用侧栏面板。展开左右侧栏后会自动同步列表。', 'tp-sidebar-panels-empty');
           return;
         }
         for (const [side, label, items] of nonEmpty) {
@@ -474,17 +577,21 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           bucket.dataset.sidebarSide = side;
           this.element(bucket, 'div', label, 'tp-sidebar-panels-subhead');
           for (const item of items) {
+            const sideHint = item.unopened ? ` · 开启后加入${item.side === 'left' ? '左' : '右'}侧栏` : '';
             const row = new Setting(bucket)
               .setName(item.title)
-              .setDesc(`${item.source} · ${item.type}`);
+              .setDesc(`${item.source} · ${item.type}${sideHint}`);
             row.settingEl.dataset.sidebarViewType = item.type;
             let initializing = true;
             row.addToggle(component => {
               component.toggleEl.setAttribute('aria-label', `显示侧栏页签：${item.title}`);
-              component.setValue(!item.hidden);
+              component.setValue(item.unopened ? false : !item.hidden);
               component.onChange(next => {
                 if (initializing || disposed || this.plugin.stopped || !row.settingEl.isConnected) return;
-                void this.attempt(() => this.plugin.setSidebarViewHidden(item.type, !next)).finally(() => {
+                const action = item.unopened
+                  ? () => (next ? this.plugin.openSidebarView?.(item.type, item.side) : Promise.resolve())
+                  : () => this.plugin.setSidebarViewHidden(item.type, !next);
+                void this.attempt(action).finally(() => {
                   if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
                 });
               });
@@ -507,11 +614,11 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       for (const dispose of this.nativeTrackingCleanups) dispose();
     }
 
-    renderFieldSet(parent, fields, key) {
+    renderFieldSet(parent, fields, key, advancedLabel = '高级设置') {
       for (const field of fields.filter(item => !item.advanced)) this.renderField(parent, field);
       const advanced = fields.filter(item => item.advanced);
       if (advanced.length) {
-        const details = this.details(parent, '高级设置', `${key}-advanced`);
+        const details = this.details(parent, advancedLabel, `${key}-advanced`);
         for (const field of advanced) this.renderField(details, field);
       }
     }
@@ -521,14 +628,41 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       row.settingEl.dataset.settingKey = field.key;
       row.settingEl.classList.add('tp-settings-field');
       if (field.mode) this.modeRows.push([row.settingEl, field.mode]);
-      const controls = this.element(row.controlEl, 'div', undefined, 'tp-settings-controls');
-      const status = this.element(row.descEl, 'span', undefined, 'tp-settings-value');
-      const error = this.element(row.descEl, 'span', undefined, 'tp-settings-error');
-      error.id = `tp-settings-error-${++nextId}`;
-      error.setAttribute('aria-live', 'polite');
       const nullable = field.defaultValue === null;
       const value = () => this.plugin.settings[field.key];
       const effective = () => this.plugin.effectiveValue(field);
+      const viewToken = this.paletteViewToken;
+      let refresh;
+      const commit = async next => {
+        if (this.plugin.stopped || !row.settingEl.isConnected || viewToken !== this.paletteViewToken) return;
+        this.plugin.settings[field.key] = next;
+        // saveSettings applies immediately, then serializes persistence.
+        const pending = this.plugin.saveSettings();
+        refresh();
+        this.refreshers.get('palettes')?.();
+        await pending;
+      };
+      if (field.type === 'boolean') {
+        let toggle;
+        let refreshing = false;
+        row.addToggle(component => {
+          toggle = component;
+          component.toggleEl.setAttribute('aria-label', field.label);
+          component.onChange(next => { if (!refreshing) void this.attempt(() => commit(next)); });
+        });
+        refresh = () => {
+          refreshing = true;
+          try { toggle.setValue(Boolean(value() ?? field.defaultValue)); }
+          finally { refreshing = false; }
+        };
+        this.refreshers.set(field.key, refresh);
+        refresh();
+        return;
+      }
+      const controls = this.element(row.controlEl, 'div', undefined, 'tp-settings-controls');
+      const error = this.element(row.descEl, 'span', undefined, 'tp-settings-error');
+      error.id = `tp-settings-error-${++nextId}`;
+      error.setAttribute('aria-live', 'polite');
       const setError = (input, message) => {
         input.setAttribute('aria-invalid', String(Boolean(message)));
         input.setCustomValidity(message);
@@ -538,16 +672,11 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         input.setAttribute('aria-label', `${field.label}${suffix || ''}`);
         input.setAttribute('aria-describedby', error.id);
       };
-      let refresh;
-      const viewToken = this.paletteViewToken;
-      const commit = async next => {
-        if (this.plugin.stopped || !row.settingEl.isConnected || viewToken !== this.paletteViewToken) return;
-        this.plugin.settings[field.key] = next;
-        // saveSettings applies immediately, then serializes persistence.
-        const pending = this.plugin.saveSettings();
-        refresh();
-        this.refreshers.get('palettes')?.();
-        await pending;
+      let resetBtn;
+      const syncResetState = () => {
+        if (!resetBtn) return;
+        const isDefault = nullable ? value() == null : value() === field.defaultValue;
+        resetBtn.classList.toggle('is-default', isDefault);
       };
       if (field.type === 'number') {
         const slider = this.element(controls, 'input', undefined, 'tp-settings-slider');
@@ -591,7 +720,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           input.placeholder = actual == null ? '默认' : String(actual);
           slider.value = String(Number.isFinite(Number(actual)) ? Number(actual) : (field.suggested ?? field.min ?? 0));
           setError(input, '');
-          status.textContent = `${value() == null ? '自动' : '自定义'}${actual == null ? '' : ` · ${actual}${field.unit || ''}`}`;
+          syncResetState();
         };
       } else if (field.type === 'color') {
         const picker = this.element(controls, 'input', undefined, 'tp-settings-color');
@@ -628,29 +757,16 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
           input.placeholder = actual || '#RRGGBB';
           picker.value = actual || hex(field.suggested) || '#000000';
           setError(input, '');
-          status.textContent = `${value() == null ? '自动' : '自定义'}${actual ? ` · ${actual}` : ''}`;
-        };
-      } else if (field.type === 'boolean') {
-        let toggle;
-        let refreshing = false;
-        row.addToggle(component => {
-          toggle = component;
-          component.toggleEl.setAttribute('aria-label', field.label);
-          component.onChange(next => { if (!refreshing) void this.attempt(() => commit(next)); });
-        });
-        refresh = () => {
-          refreshing = true;
-          try { toggle.setValue(Boolean(value() ?? field.defaultValue)); }
-          finally { refreshing = false; }
-          status.textContent = '';
+          syncResetState();
         };
       } else return;
-      this.button(controls, nullable ? '自动' : '恢复', async () => {
+      resetBtn = this.button(controls, nullable ? '自动' : '恢复', async () => {
         const pending = this.plugin.resetSetting(field.key);
         refresh();
         this.refreshers.get('palettes')?.();
         await pending;
-      }).setAttribute('aria-label', `恢复${field.label}默认值`);
+      }, 'tp-reset-btn');
+      resetBtn.setAttribute('aria-label', `恢复${field.label}默认值`);
       this.refreshers.set(field.key, refresh);
       refresh();
     }
@@ -664,11 +780,15 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       const plugin = this.plugin;
       if (!plugin.sharedProfile) return;
       const viewToken = this.paletteViewToken;
-      this.element(parent,'h3','跨设备外观');
-      this.element(parent,'p','在插件目录生成 profile.json，通过已有的 Git 或同步工具传递。文件含外观、个人方案、置顶命令和侧栏页签显隐，不含最近文档及访问时间。','tp-settings-note');
-      const row = new Setting(parent).setName('外观同步文件')
-        .setDesc('本地没有改动时，启动插件会读取更新。遇到冲突时保留本地设置。');
-      const confirm = this.element(parent,'div',undefined,'nf-profile-confirm');
+      const section = this.element(parent, 'section', undefined, 'tp-settings-group');
+      section.dataset.settingsGroup = 'shared-profile';
+      new Setting(section)
+        .setName('跨设备同步')
+        .setDesc('在插件目录生成 profile.json，通过自有 Git 或同步工具传递外观、个人方案、置顶命令与侧栏显隐。')
+        .setHeading();
+      const row = new Setting(section).setName('同步文件（profile.json）')
+        .setDesc('本地无改动时启动自动读取；两端均改动时保留本地设置。');
+      const confirm = this.element(section,'div',undefined,'nf-profile-confirm');
       confirm.hidden = true;
       const message = this.element(confirm,'span','');
       message.setAttribute('role','status');
@@ -699,12 +819,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
             plugin.applySettings();
             plugin.pendingHiddenTabSwitch = Boolean(plugin.toolbarPrefs?.hiddenSidebarViews?.length);
             plugin.schedule();
-            if (viewToken===this.paletteViewToken && parent.isConnected) this.refreshAll();
+            if (viewToken===this.paletteViewToken && section.isConnected) this.refreshAll();
           }
           new Notice(write?'已写入 profile.json，等待你的同步工具传递。':'已应用同步外观。');
         } finally {
           save.disabled = use.disabled = cancel.disabled = false;
-          if (viewToken===this.paletteViewToken && parent.isConnected) dismiss();
+          if (viewToken===this.paletteViewToken && section.isConnected) dismiss();
         }
       },'mod-cta');
       const cancel = this.button(confirm,'取消',dismiss);
@@ -712,9 +832,13 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
 
     renderPresets(parent) {
       const viewToken = this.paletteViewToken;
-      this.element(parent, 'h3', '个人方案');
-      this.element(parent, 'p', '方案仅保存本插件设置，包含浅／深色配色；不包含原生字体、正文字号或其他插件设置。应用方案将替换本插件当前设置。', 'tp-settings-note');
-      const save = new Setting(parent).setName('保存当前设置').setDesc('输入唯一名称；不会覆盖已有同名方案。');
+      const section = this.element(parent, 'section', undefined, 'tp-settings-group');
+      section.dataset.settingsGroup = 'presets';
+      new Setting(section)
+        .setName('个人方案')
+        .setDesc('保存当前插件外观与配色快照，随时一键切换（不含原生字体字号）。')
+        .setHeading();
+      const save = new Setting(section).setName('保存当前设置').setDesc('输入唯一名称，不会覆盖已有同名方案。');
       const name = this.element(save.controlEl, 'input', undefined, 'tp-settings-preset-name');
       name.type = 'text';
       name.placeholder = '方案名称';
@@ -722,12 +846,12 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
       this.button(save.controlEl, '保存方案', async () => {
         const submittedName = name.value;
         const savedId = await this.plugin.savePreset(submittedName.trim());
-        if (this.plugin.stopped || viewToken !== this.paletteViewToken || !parent.isConnected) return;
+        if (this.plugin.stopped || viewToken !== this.paletteViewToken || !section.isConnected) return;
         this.refreshPresets(savedId);
         if (name.value === submittedName) name.value = '';
         new Notice('个人方案已保存。');
       });
-      const choose = new Setting(parent).setName('选择个人方案').setDesc('选择不会立即应用，请点击“应用方案”。');
+      const choose = new Setting(section).setName('选择个人方案').setDesc('选择不会立即应用，点击“应用方案”后生效。');
       const select = this.element(choose.controlEl, 'select', undefined, 'tp-settings-preset-select');
       select.setAttribute('aria-label', '已保存的个人方案');
       const apply = this.button(choose.controlEl, '应用方案', async () => {
@@ -737,7 +861,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         await pending;
         new Notice('个人方案已应用。');
       });
-      const confirmation = this.element(parent, 'div', undefined, 'tp-settings-confirm');
+      const confirmation = this.element(section, 'div', undefined, 'tp-settings-confirm');
       confirmation.hidden = true;
       const question = this.element(confirmation, 'span');
       let deletingId = null;
@@ -753,7 +877,7 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         if (!deletingId) return;
         const page = this.activePage;
         await this.plugin.deletePreset(deletingId);
-        if (this.plugin.stopped || viewToken !== this.paletteViewToken || !parent.isConnected) return;
+        if (this.plugin.stopped || viewToken !== this.paletteViewToken || !section.isConnected) return;
         const active = confirmation.ownerDocument.activeElement;
         const returnFocus = this.activePage === page && !confirmation.hidden && (confirmation.contains(active) || (active === confirmation.ownerDocument.body && confirmation.contains(focused)));
         deletingId = null;
@@ -790,7 +914,6 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice }, model) {
         deletingId = null;
       };
       this.refreshPresets();
-      this.renderSharedProfile(parent);
     }
   };
 }

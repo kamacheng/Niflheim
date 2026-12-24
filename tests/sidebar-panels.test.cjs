@@ -328,6 +328,72 @@ test('collectSidebarPanels handles short-circuit iterateLeaves fallback and Defe
   f.dom.window.close();
 });
 
+test('unopened registered third-party views (e.g. re-enabled better-md-diff) appear in available list and open into sidebar when toggled on', async () => {
+  const f = workspaceFixture();
+  // Simulate better-md-diff being disabled (detached from right sidebar) and re-enabled (registered in viewRegistry only).
+  const detached = f.rightGroup.children.pop();
+  detached.tabHeaderEl.remove();
+  const openedLeaves = [];
+  f.workspace.getRightLeaf = () => ({
+    async setViewState(state) {
+      openedLeaves.push(state);
+      const tab = f.document.createElement('div');
+      tab.className = 'workspace-tab-header';
+      tab.dataset.type = state.type;
+      f.rightHost.append(tab);
+      const leaf = {
+        parent: f.rightGroup,
+        tabHeaderEl: tab,
+        getRoot: () => f.workspace.rightSplit,
+        getDisplayText: () => 'Git 差异',
+        getViewState: () => ({ type: state.type }),
+        view: { getViewType: () => state.type, getDisplayText: () => 'Git 差异' }
+      };
+      f.rightGroup.children.push(leaf);
+      f.workspace.iterateAllLeaves = fn => {
+        for (const item of [...f.leftGroup.children, ...f.rightGroup.children]) if (fn(item)) return true;
+        return false;
+      };
+      f.workspace.getLeavesOfType = type => [...f.leftGroup.children, ...f.rightGroup.children].filter(l => l.view.getViewType() === type);
+    }
+  });
+  f.p.app.viewRegistry = {
+    viewByType: {
+      markdown: () => {},
+      image: () => {},
+      graph: () => {},
+      'better-md-diff-view': () => {},
+      'outline': () => {},
+      'custom-notes-panel': () => {}
+    },
+    typeByExtension: { md: 'markdown', png: 'image' }
+  };
+  f.p.app.plugins = { manifests: { 'custom-notes': { id: 'custom-notes', name: '自定义笔记面板' } } };
+
+  // Remove detached leaf from initial iterator too.
+  f.workspace.iterateAllLeaves = fn => {
+    for (const item of [...f.leftGroup.children, ...f.rightGroup.children]) if (fn(item)) return true;
+    return false;
+  };
+  f.workspace.getLeavesOfType = type => [...f.leftGroup.children, ...f.rightGroup.children].filter(l => l.view.getViewType() === type);
+
+  const inventory = plain(f.p.getSidebarPanels());
+  assert.equal(inventory.right.some(x => x.type === 'better-md-diff-view'), false);
+  assert.deepEqual(inventory.available.map(x => [x.type, x.title, x.side]), [
+    ['better-md-diff-view', 'Git 差异', 'right'],
+    ['custom-notes-panel', '自定义笔记面板', 'right']
+  ]);
+
+  // Opening via openSidebarView restores it into the right sidebar and removes it from available.
+  await f.p.openSidebarView('better-md-diff-view', 'right');
+  assert.deepEqual(plain(openedLeaves), [{ type: 'better-md-diff-view', active: false }]);
+  const after = plain(f.p.getSidebarPanels());
+  assert.equal(after.right.some(x => x.type === 'better-md-diff-view'), true);
+  assert.equal(after.available.some(x => x.type === 'better-md-diff-view'), false);
+
+  f.dom.window.close();
+});
+
 test('built stylesheet hides .tp-hidden-tab sidebar headers', () => {
   const css = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
   assert.match(css, /\.tp-pane-header\s+\.workspace-tab-header\.tp-hidden-tab\s*\{\s*display:\s*none\s*!important;/);
