@@ -1,6 +1,9 @@
 /* Recent Markdown documents: native sidebar view, no note writes. */
 const RecentDocuments = (() => {
   const TYPE = 'niflheim-recent-documents';
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
+    ? NiflheimI18n.t(key, values)
+    : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
   function normalize(entries, resolve) {
     const result = [];
     for (const path of Array.isArray(entries) ? entries : []) {
@@ -22,6 +25,7 @@ const RecentDocuments = (() => {
     return normalize(entries.filter(entry => !belongs(entry, path)), resolve);
   }
   function formatTime(value, now = Date.now()) {
+    if (typeof NiflheimI18n !== 'undefined') return NiflheimI18n.formatRecentTime(value, now);
     if (!Number.isFinite(value) || value <= 0 || value > 8640000000000000) return '时间未记录';
     const date = new Date(value), today = new Date(now), yesterday = new Date(now);
     yesterday.setDate(today.getDate() - 1);
@@ -36,7 +40,7 @@ const RecentDocuments = (() => {
     return Object.fromEntries(paths.filter(path => Number.isFinite(times?.[path]) && times[path] > 0 && times[path] <= 8640000000000000).map(path => [path, times[path]]));
   }
   function historyPath(base, platform = process.platform, env = process.env, home = require('node:os').homedir()) {
-    if (typeof base !== 'string' || !base) throw new Error('无法识别本机仓库目录');
+    if (typeof base !== 'string' || !base) throw new Error(t('无法识别本机仓库目录'));
     const windows = platform === 'win32';
     const path = windows ? require('node:path').win32 : require('node:path').posix;
     const absolute = path.resolve(base);
@@ -44,7 +48,7 @@ const RecentDocuments = (() => {
     const root = windows ? env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
       : platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
       : env.XDG_STATE_HOME || path.join(home, '.local', 'state');
-    if (!path.isAbsolute(root)) throw new Error('本机存储目录必须为绝对路径');
+    if (!path.isAbsolute(root)) throw new Error(t('本机存储目录必须为绝对路径'));
     return path.join(root, 'Niflheim', 'history', key + '.json');
   }
   function validateHistory(data) {
@@ -52,7 +56,7 @@ const RecentDocuments = (() => {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === 'string') ||
         !times || typeof times !== 'object' || Array.isArray(times) ||
         !Object.values(times).every(t => Number.isFinite(t) && t > 0 && t <= 8640000000000000)) {
-      throw new Error('最近文档格式无效');
+      throw new Error(t('最近文档格式无效'));
     }
     return {recentDocuments: paths, recentDocumentTimes: times};
   }
@@ -74,7 +78,7 @@ const RecentDocuments = (() => {
         finally { fs.closeSync(fd); }
         // Another plugin instance or a deployment may have changed this vault.
         const changed = previous === null ? fs.existsSync(file) : fs.readFileSync(file, 'utf8') !== previous;
-        if (changed) throw new Error('最近文档已由其他实例修改');
+        if (changed) throw new Error(t('最近文档已由其他实例修改'));
         fs.renameSync(temp, file);
         previous = next;
       } catch (error) {
@@ -99,14 +103,14 @@ const RecentDocuments = (() => {
     } catch {
       // A corrupt / inaccessible local file must never look like a first run.
       plugin.historyMigrationBlocked = legacy;
-      new Notice(legacy ? '最近文档未迁移，已保留旧设置。请检查本机历史文件及权限后重新加载插件。'
-        : '本机最近文档无法读取，暂时仅在内存中记录。请检查文件及权限后重新加载插件。');
+      new Notice(t(legacy ? '最近文档未迁移，已保留旧设置。请检查本机历史文件及权限后重新加载插件。'
+        : '本机最近文档无法读取，暂时仅在内存中记录。请检查文件及权限后重新加载插件。'));
       return {recentDocuments, recentDocumentTimes};
     }
     if (legacy && !plugin.stopped) {
       // Keep unknown settings too. A retry will always prefer the local snapshot.
       try { await plugin.saveData(settings); }
-      catch { new Notice('最近文档已在本机保存，旧设置中的记录将在下次加载时重试清理。'); }
+      catch { new Notice(t('最近文档已在本机保存，旧设置中的记录将在下次加载时重试清理。')); }
     }
     return {...snapshot, write: store.write};
   }
@@ -142,7 +146,7 @@ const RecentDocuments = (() => {
           history.write({recentDocuments: [...this.paths], recentDocumentTimes: {...this.times}});
           dirty = false;
         } catch {
-          if (!plugin.stopped) new Notice('最近文档未能保存，下次访问时会重试。');
+          if (!plugin.stopped) new Notice(t('最近文档未能保存，下次访问时会重试。'));
         }
       },
       clear() {
@@ -167,7 +171,7 @@ const RecentDocuments = (() => {
         if (!leaf) {
           if (!this.creating) this.creating = (async () => {
             const created = workspace.getLeftLeaf(false);
-            if (!created) throw new Error('左侧栏暂不可用');
+            if (!created) throw new Error(t('左侧栏暂不可用'));
             await created.setViewState({type: TYPE, active: false});
             if (plugin.stopped) {
               if (created.getViewState().type === TYPE) created.detach();
@@ -187,8 +191,7 @@ const RecentDocuments = (() => {
         if (destroyed) return;
         destroyed = true;
         this.flush();
-        // Detach before Obsidian unregisters/restores views during plugin reload.
-        for (const leaf of workspace.getLeavesOfType(TYPE)) leaf.detach();
+        // Do not detach workspace leaves on unload; Obsidian preserves user pane placement across reloads.
         views.clear();
       },
       prune(path) {
@@ -249,7 +252,7 @@ const RecentDocuments = (() => {
     };
     class RecentView extends ItemView {
       getViewType() { return TYPE; }
-      getDisplayText() { return '最近文档'; }
+      getDisplayText() { return t('最近文档'); }
       getIcon() { return 'history'; }
       async onOpen() {
         const doc = this.contentEl.ownerDocument;
@@ -264,8 +267,8 @@ const RecentDocuments = (() => {
         this.filterWrap.hidden = true;
         this.filterInput = doc.createElement('input');
         this.filterInput.type = 'search';
-        this.filterInput.placeholder = '筛选最近文档…';
-        this.filterInput.setAttribute('aria-label', '筛选最近文档');
+        this.filterInput.placeholder = t('筛选最近文档…');
+        this.filterInput.setAttribute('aria-label', t('筛选最近文档'));
         this.filterInput.addEventListener('input', () => {
           this.filterQuery = this.filterInput.value;
           if (this.filterQuery) this.filterOpen = true;
@@ -290,29 +293,29 @@ const RecentDocuments = (() => {
         this.confirmBox.className = 'niflheim-recent-confirm';
         this.confirmBox.hidden = true;
         const msg = doc.createElement('span');
-        msg.textContent = '确定清空当前库的最近文档记录？（不删除任何笔记文件）';
+        msg.textContent = t('确定清空当前库的最近文档记录？（不删除任何笔记文件）');
         const actions = doc.createElement('div');
         actions.className = 'niflheim-recent-confirm-actions';
         const cancelBtn = doc.createElement('button');
-        cancelBtn.type = 'button'; cancelBtn.textContent = '取消';
+        cancelBtn.type = 'button'; cancelBtn.textContent = t('取消');
         cancelBtn.addEventListener('click', () => this.toggleClearConfirm(false));
         const okBtn = doc.createElement('button');
-        okBtn.type = 'button'; okBtn.className = 'mod-cta'; okBtn.textContent = '确认清空';
+        okBtn.type = 'button'; okBtn.className = 'mod-cta'; okBtn.textContent = t('确认清空');
         okBtn.addEventListener('click', () => {
           this.toggleClearConfirm(false);
           controller.clear();
-          if (!plugin.stopped) new Notice('已清空当前库的最近文档记录。');
+          if (!plugin.stopped) new Notice(t('已清空当前库的最近文档记录。'));
         });
         actions.append(cancelBtn, okBtn);
         this.confirmBox.append(msg, actions);
 
         this.list = doc.createElement('ul');
         this.list.className = 'niflheim-recent-list';
-        this.list.setAttribute('aria-label', '最近打开的文档，最新在前');
+        this.list.setAttribute('aria-label', t('最近打开的文档，最新在前'));
         this.empty = doc.createElement('div');
         this.empty.className = 'niflheim-recent-empty';
         this.empty.tabIndex = -1;
-        this.empty.textContent = '打开文档后会显示在这里';
+        this.empty.textContent = t('打开文档后会显示在这里');
         this.contentEl.append(this.filterWrap, this.confirmBox, this.list, this.empty);
         this.list.addEventListener('keydown', event => {
           if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -396,7 +399,7 @@ const RecentDocuments = (() => {
             meta.append(time, detail); button.append(name, meta); row.append(button);
             button.addEventListener('click', event => {
               controller.open(button.dataset.path, event.ctrlKey || event.metaKey).catch(() => {
-                if (!plugin.stopped) new Notice('无法打开文档，请检查文件是否仍然存在。');
+                if (!plugin.stopped) new Notice(t('无法打开文档，请检查文件是否仍然存在。'));
               });
             });
             this.rows.set(file.path, row);
@@ -405,16 +408,18 @@ const RecentDocuments = (() => {
           const time = button.querySelector('time'), label = formatTime(this.times[file.path], now());
           time.textContent = label;
           if (this.times[file.path]) time.dateTime = new Date(this.times[file.path]).toISOString(); else time.removeAttribute('datetime');
-          const openedAt = this.times[file.path] ? new Date(this.times[file.path]).toLocaleString('zh-CN') : label;
-          button.setAttribute('aria-label', `${file.path}，上次打开：${openedAt}`);
+          const locale = typeof NiflheimI18n !== 'undefined' && NiflheimI18n.getLanguage() === 'en' ? 'en-US' : 'zh-CN';
+          const openedAt = this.times[file.path] ? new Date(this.times[file.path]).toLocaleString(locale) : label;
+          button.setAttribute('aria-label', t('{path}，上次打开：{time}', { path: file.path, time: openedAt }));
           button.firstElementChild.textContent = file.basename;
           const detail = button.querySelector('.niflheim-recent-detail');
-          detail.textContent = counts.get(file.basename) > 1 ? file.path.slice(0, file.path.lastIndexOf('/')) || '根目录' : '';
-          if (counts.get(file.basename) > 1 && !file.path.includes('/')) detail.textContent = '根目录';
+          const rootLabel = t('根目录');
+          detail.textContent = counts.get(file.basename) > 1 ? file.path.slice(0, file.path.lastIndexOf('/')) || rootLabel : '';
+          if (counts.get(file.basename) > 1 && !file.path.includes('/')) detail.textContent = rootLabel;
           detail.hidden = !detail.textContent;
           if (this.list.children[index] !== row) this.list.insertBefore(row, this.list.children[index] || null);
         });
-        this.empty.textContent = allFiles.length && terms.length ? '没有匹配的最近文档' : '打开文档后会显示在这里';
+        this.empty.textContent = t(allFiles.length && terms.length ? '没有匹配的最近文档' : '打开文档后会显示在这里');
         this.empty.hidden = files.length !== 0;
         this.updateCurrent();
         if (focused && doc.activeElement === doc.body) {

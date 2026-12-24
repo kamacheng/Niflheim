@@ -210,11 +210,11 @@ test('保存失败明确提示，下次相同访问重试且不覆盖新设置',
  f.plugin.settings.retained=9;f.history.write=data=>f.writes.push(structuredClone(data));
  f.c.record(f.files.get('A/note.md'));await f.c.pending;assert.equal(f.plugin.settings.retained,9);assert.equal(f.writes.at(-1).recentDocuments[0],'A/note.md');
 });
-test('停用主动移除自有页签，避免原生恢复与自动创建产生重复',async()=>{
+test('停用时保留用户工作区页签位置不主动 detach，仅落盘并清理视图集合',async()=>{
  const f=fixture([]);f.c.start();const own=await f.c.ensureView();let detached=0;
- own.detach=()=>{detached++;f.leaves.splice(f.leaves.indexOf(own),1);};
+ own.detach=()=>{detached++;};
  const other={getViewState:()=>({type:'markdown',state:{file:'current.md'}}),detach:()=>assert.fail('不得关闭用户文档')};f.leaves.push(other);
- assert.equal(typeof f.c.destroy,'function');f.plugin.stopped=true;f.c.destroy();assert.equal(detached,1);assert.deepEqual(f.leaves,[other]);
+ assert.equal(typeof f.c.destroy,'function');f.plugin.stopped=true;f.c.destroy();assert.equal(detached,0);assert.deepEqual(f.leaves,[own,other]);
 });
 test('异步创建完成前停用，晚到的自有页签必须清理',async()=>{
  const f=fixture([]);let release,detached=0;

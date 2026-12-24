@@ -1,5 +1,6 @@
 // Explicitly saved, portable appearance. No app registry, paths, visits or timestamps.
 function createSharedProfile(plugin, model, toolbar) {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
   const {adapter, configDir} = plugin.app.vault;
   const folder = plugin.manifest.dir || configDir + '/plugins/' + plugin.manifest.id;
   const file = folder + '/profile.json';
@@ -17,7 +18,7 @@ function createSharedProfile(plugin, model, toolbar) {
   function validate(input) {
     const clean = snapshot(input?.settings,input?.savedPresets,input?.toolbarPrefs);
     if (!require('node:util').isDeepStrictEqual(clean,input))
-      throw new Error('同步文件格式或版本不匹配，已保留本地设置。');
+      throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
     return clean;
   }
   async function read() {
@@ -25,13 +26,13 @@ function createSharedProfile(plugin, model, toolbar) {
     const raw = await adapter.read(file);
     let input;
     try { input = JSON.parse(raw.replace(/^\uFEFF/,'')); }
-    catch { throw new Error('无法读取 profile.json。请先检查文件格式或同步冲突。'); }
+    catch { throw new Error(t('无法读取 profile.json。请先检查文件格式或同步冲突。')); }
     return validate(input);
   }
   async function saveLocal(next, expected) {
-    if (plugin.stopped) throw new Error('插件已停用。');
+    if (plugin.stopped) throw new Error(t('插件已停用。'));
     if (expected && expected !== digest(current()))
-      throw new Error('读取期间本地设置发生了变化。已保留本地修改，请重新确认。');
+      throw new Error(t('读取期间本地设置发生了变化。已保留本地修改，请重新确认。'));
     const hash = digest(next);
     const data = plugin.settingsData(next.settings,next.savedPresets,next.toolbarPrefs);
     await plugin.saveData({...data,profileBase:hash});
@@ -40,7 +41,7 @@ function createSharedProfile(plugin, model, toolbar) {
     // A later edit has already updated the UI and queued its own save. Do not
     // put the older snapshot back into memory while that save is waiting.
     if (expected && expected !== digest(current()))
-      throw new Error('应用期间本地设置发生了变化。已保留最新的本地修改。');
+      throw new Error(t('应用期间本地设置发生了变化。已保留最新的本地修改。'));
     plugin.settings = next.settings;
     plugin.presets = next.savedPresets;
     plugin.toolbarPrefs = next.toolbarPrefs;
@@ -59,14 +60,14 @@ function createSharedProfile(plugin, model, toolbar) {
     },
     async writeSnapshot() {
       const next = current();
-      if (plugin.historyMigrationBlocked || plugin.stopped) throw new Error('请先检查本机设置和历史记录。');
+      if (plugin.historyMigrationBlocked || plugin.stopped) throw new Error(t('请先检查本机设置和历史记录。'));
       // Refuse unknown versions and malformed files, including Git conflicts.
       const previous = await read();
       if (plugin.stopped) return;
       if (!previous || digest(previous)!==digest(next)) {
         await adapter.write(file,JSON.stringify(next,null,2)+'\n');
         const check = await read();
-        if (!check || digest(check)!==digest(next)) throw new Error('同步文件写入校验失败，请检查文件。');
+        if (!check || digest(check)!==digest(next)) throw new Error(t('同步文件写入校验失败，请检查文件。'));
       }
       // Do not replace edits made while the adapter was writing the file.
       if (plugin.stopped) return;
@@ -77,7 +78,7 @@ function createSharedProfile(plugin, model, toolbar) {
     async restore() {
       const expected = digest(current());
       const shared = await read();
-      if (!shared) throw new Error('当前库中没有 profile.json。');
+      if (!shared) throw new Error(t('当前库中没有 profile.json。'));
       await saveLocal(shared, expected);
     }
   };

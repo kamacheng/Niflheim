@@ -1,5 +1,8 @@
 /* Native Modal shell; actions and persistence belong to the plugin. */
 function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
+    ? NiflheimI18n.t(key, values)
+    : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
   return class FunctionLauncher extends Modal {
     constructor(plugin) {
       super(plugin.app);
@@ -42,8 +45,8 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
       this.contentEl.replaceChildren();
       this.search = this.element('input', 'tp-launcher-search');
       this.search.type = 'search';
-      this.search.placeholder = '搜索功能、命令或快捷键…';
-      this.search.setAttribute('aria-label', '搜索功能');
+      this.search.placeholder = t('搜索功能、命令或快捷键…');
+      this.search.setAttribute('aria-label', t('搜索功能'));
       this.list = this.element('div', 'tp-launcher-list');
       this.list.classList.add('nf-launcher-scroll');
       this.contentEl.append(this.search, this.list);
@@ -97,7 +100,7 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           const pin = this.element('button', 'tp-launcher-pin');
           setIcon(pin, 'pin');
           pin.type = 'button';
-          pin.setAttribute('aria-label', `${isPinned ? '取消置顶' : '置顶'}：${item.label}`);
+          pin.setAttribute('aria-label', t('{action}：{label}', { action: t(isPinned ? '取消置顶' : '置顶'), label: item.label }));
           pin.setAttribute('aria-pressed', String(isPinned));
           // Pending operations are guarded in their handlers, not rendered into
           // disabled state: searches may rebuild these nodes before a rejection.
@@ -109,9 +112,9 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           this.rows.push(row);
         }
       };
-      appendGroup('已置顶', pinnedItems);
-      appendGroup('全部功能', otherItems);
-      if (!this.filtered.length) this.list.append(this.element('div', 'tp-launcher-empty', '没有匹配的功能'));
+      appendGroup(t('已置顶'), pinnedItems);
+      appendGroup(t('全部功能'), otherItems);
+      if (!this.filtered.length) this.list.append(this.element('div', 'tp-launcher-empty', t('没有匹配的功能')));
       this.select(0);
     }
 
@@ -129,7 +132,7 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
         await item.run();
         if (this.available() && generation === this.generation) this.close();
       } catch (error) {
-        new Notice(`功能执行失败：${error?.message || String(error)}`);
+        new Notice(t('功能执行失败：{message}', { message: error?.message || String(error) }));
       } finally {
         if (generation === this.generation) this.running = false;
       }
@@ -147,7 +150,7 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           this.search.focus();
         }
       } catch (error) {
-        new Notice(`置顶保存失败：${error?.message || String(error)}`);
+        new Notice(t('置顶保存失败：{message}', { message: error?.message || String(error) }));
       } finally {
         if (generation === this.generation) this.pinning = false;
       }
@@ -167,3 +170,4 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
     }
   };
 }
+if (typeof module !== 'undefined') module.exports = createFunctionLauncher;

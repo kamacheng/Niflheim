@@ -26,6 +26,9 @@ function focusLineNumbers(text, selections) {
 }
 /* Reversible, main-window-only view state. Never changes notes or settings. */
 function createFocusMode(plugin, options = {}) {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
+    ? NiflheimI18n.t(key, values)
+    : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
   const doc = options.document || document, win = doc.defaultView, ws = plugin.app.workspace;
   let active = false, paragraph = false, typewriter = false, outlineShown = false, leaf = null, hotzone = null, controls = null, toast = null, toastTimer = 0, noteFocus = null;
   let destroyed = false, rightSnapshot = null, internalNavigation = 0, outlinePending = false, outlineLeaf = null, epoch = 0;
@@ -43,7 +46,7 @@ function createFocusMode(plugin, options = {}) {
     internalNavigation++;
     try {
       if (snapshot.createdOutline) {
-        try { snapshot.createdOutline.detach?.(); } catch (_) {}
+        try { snapshot.createdOutline.detach?.(); } catch (_err) { /* Ignore detach failures. */ }
         snapshot.createdOutline = null;
       }
       for (const item of snapshot.selected) if (item.containerEl?.isConnected) ws.setActiveLeaf(item,{focus:false});
@@ -201,7 +204,7 @@ function createFocusMode(plugin, options = {}) {
     toast.className = 'tp-focus-toast';
     toast.setAttribute('role', 'status');
     toast.setAttribute('aria-live', 'polite');
-    toast.textContent = '正文专注已开启 · 移至顶缘或按 F6 操作，Esc 退出';
+    toast.textContent = t('正文专注已开启 · 移至顶缘或按 F6 操作，Esc 退出');
     doc.body.append(toast);
     hotzone?.classList.add('tp-focus-peek');
     toastTimer = win.setTimeout(() => { toastTimer = 0; clearToast(); }, 1800);
@@ -223,12 +226,12 @@ function createFocusMode(plugin, options = {}) {
     hotzone = doc.createElement('div'); hotzone.className = 'tp-focus-hotzone';
     const trigger = doc.createElement('div'); trigger.className = 'tp-focus-trigger'; trigger.setAttribute('aria-hidden', 'true');
     controls = doc.createElement('div'); controls.className = 'tp-focus-controls';
-    controls.setAttribute('role','toolbar'); controls.setAttribute('aria-label','专注工具（F6）');
+    controls.setAttribute('role','toolbar'); controls.setAttribute('aria-label', t('专注工具（F6）'));
     for (const [action,label,icon,run] of [
-      ['paragraph','段落聚焦','align-left',() => api.toggleParagraph()],
-      ['typewriter','打字机居中滚动','align-vertical-justify-center',() => api.toggleTypewriter()],
-      ['outline','显示／隐藏右侧大纲','list-tree',() => api.toggleOutline()],
-      ['exit','退出专注（Escape）','minimize',() => api.exit()]
+      ['paragraph', t('段落聚焦'), 'align-left', () => api.toggleParagraph()],
+      ['typewriter', t('打字机居中滚动'), 'align-vertical-justify-center', () => api.toggleTypewriter()],
+      ['outline', t('显示／隐藏右侧大纲'), 'list-tree', () => api.toggleOutline()],
+      ['exit', t('退出专注（Escape）'), 'minimize', () => api.exit()]
     ]) {
       const button = doc.createElement('button'); button.type='button'; button.dataset.focusAction=action;
       button.className='clickable-icon'; button.setAttribute('aria-label',label);
@@ -302,7 +305,7 @@ function createFocusMode(plugin, options = {}) {
             target = created;
           }
         }
-        if (!target) {if (options.Notice) new options.Notice('请先在原生右侧栏打开大纲，再使用专注大纲。');return false;}
+        if (!target) {if (options.Notice) new options.Notice(t('请先在原生右侧栏打开大纲，再使用专注大纲。'));return false;}
         outlineLeaf=target;snapshot.touched=true;
         await ws.revealLeaf(target);
         if (!active || epoch!==run || !eligible(editorLeaf)) {restoreRight(snapshot,snapshot.returnLeaf || editorLeaf);return false;}
@@ -312,7 +315,7 @@ function createFocusMode(plugin, options = {}) {
         return true;
       } catch (error) {
         restoreRight(snapshot,snapshot.returnLeaf || editorLeaf);
-        if (options.Notice) new options.Notice('无法显示原生大纲：' + (error.message || error));
+        if (options.Notice) new options.Notice(t('无法显示原生大纲：{message}', { message: error.message || error }));
         return false;
       } finally {outlinePending=false;api.validate();}
     },

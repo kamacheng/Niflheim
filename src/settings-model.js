@@ -1,5 +1,6 @@
 /* Pure settings schema and safe CSS generation. No DOM, vault or network IO. */
 const ThemeSettingsModel = (() => {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
   // Built in locally: no preview-file or network dependency.
   const BUILTIN_PALETTES = Object.freeze([
   {
@@ -312,7 +313,7 @@ const ThemeSettingsModel = (() => {
     return result;
   }
   function resetGroup(input,group){
-    if(!GROUPS.some(g=>g.id===group))throw new Error('未知设置分组');
+    if(!GROUPS.some(g=>g.id===group))throw new Error(t('未知设置分组'));
     const result=normalizeSettings(input);const initial=initialSettings();
     for(const f of fields)if(f.group===group)result[f.key]=initial[f.key];return result;
   }
@@ -356,7 +357,7 @@ const ThemeSettingsModel = (() => {
   const darkColorFields=fields.filter(f=>f.type==='color'&&f.mode==='dark');
   function applyColorPalette(input,id){
     const palette=BUILTIN_PALETTES.find(p=>p.id===id);
-    if(!palette)throw new Error('配色不存在。');
+    if(!palette)throw new Error(t('配色不存在。'));
     return {...normalizeSettings(input),...palette.settings};
   }
   function resetColorPalette(input){
@@ -369,7 +370,7 @@ const ThemeSettingsModel = (() => {
   }
   function applyDarkPalette(input,id){
     const palette=BUILTIN_DARK_PALETTES.find(p=>p.id===id);
-    if(!palette)throw new Error('深色配色不存在。');
+    if(!palette)throw new Error(t('深色配色不存在。'));
     return {...normalizeSettings(input),...palette.settings};
   }
   function resetDarkPalette(input){

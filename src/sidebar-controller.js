@@ -1,5 +1,6 @@
 /* Sidebar orchestration: pane headers, compact navigation tools, fades, auto-reveal and image click editors. */
 const SidebarController = (() => {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
   function clearHiddenTabs(root) {
     for (const tab of root?.querySelectorAll?.('.workspace-tab-header.tp-hidden-tab') || []) {
       tab.classList.remove('tp-hidden-tab');
@@ -65,7 +66,7 @@ const SidebarController = (() => {
         seenSide.add(type);
         seenAll.add(type);
         const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle || type) : (rawTitle || type);
-        const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+        const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
         known.set(type, { title, side });
         result[side].push({ type, title, source, side, hidden: hidden.has(type) });
       };
@@ -109,7 +110,7 @@ const SidebarController = (() => {
       const matchedManifest = manifests.find(m => m?.id && (type === m.id || type.startsWith(m.id + '-') || type.startsWith(m.id + ':')));
       const knownTitle = toolbarModel?.displayName ? toolbarModel.displayName(type, '') : '';
       const title = cached?.title || (knownTitle && knownTitle !== type ? knownTitle : '') || matchedManifest?.name || type;
-      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
       const side = cached?.side || (toolbarModel?.defaultSidebarSide ? toolbarModel.defaultSidebarSide(type) : 'right');
       result.available.push({ type, title, source, side, hidden: true, unopened: true });
     }
@@ -118,7 +119,7 @@ const SidebarController = (() => {
       if (seenAll.has(type) || seenAvailable.has(type)) continue;
       const cached = known.get(type);
       const title = toolbarModel?.displayName ? toolbarModel.displayName(type, cached?.title || type) : (cached?.title || type);
-      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+      const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
       result.orphan.push({ type, title, source, hidden: true });
     }
     return result;
@@ -135,12 +136,12 @@ const SidebarController = (() => {
     if (inSidebar) return true;
     const side = preferredSide === 'left' ? 'left' : 'right';
     const leaf = side === 'left' ? workspace.getLeftLeaf?.(false) : workspace.getRightLeaf?.(false);
-    if (!leaf || typeof leaf.setViewState !== 'function') throw new Error('当前无法自动加入该侧栏面板，请尝试从命令面板打开。');
+    if (!leaf || typeof leaf.setViewState !== 'function') throw new Error(t('当前无法自动加入该侧栏面板，请尝试从命令面板打开。'));
     try {
       await leaf.setViewState({ type, active: false });
     } catch {
-      try { leaf.detach?.(); } catch {}
-      throw new Error('该视图依赖特定文档上下文，无法直接加入侧栏。');
+      try { leaf.detach?.(); } catch (_err) { /* Ignore detach failures. */ }
+      throw new Error(t('该视图依赖特定文档上下文，无法直接加入侧栏。'));
     }
     return true;
   }
@@ -223,9 +224,9 @@ const SidebarController = (() => {
             record.filterButton?.setAttribute('aria-pressed', String(Boolean(view.filterOpen || view.filterQuery)));
             record.clearButton?.setAttribute('aria-pressed', String(Boolean(view.confirmOpen)));
           };
-          record.filterButton = plugin.button(record.tools, '筛选最近文档', 'list-filter', () => { if (plugin.currentPanel(record)) view.toggleFilter(); });
-          record.refreshButton = plugin.button(record.tools, '刷新最近文档', 'refresh-cw', () => { if (plugin.currentPanel(record)) view.refreshSnapshot?.(); });
-          record.clearButton = plugin.button(record.tools, '清空最近文档', 'trash-2', () => { if (plugin.currentPanel(record)) view.toggleClearConfirm?.(); });
+          record.filterButton = plugin.button(record.tools, t('筛选最近文档'), 'list-filter', () => { if (plugin.currentPanel(record)) view.toggleFilter(); });
+          record.refreshButton = plugin.button(record.tools, t('刷新最近文档'), 'refresh-cw', () => { if (plugin.currentPanel(record)) view.refreshSnapshot?.(); });
+          record.clearButton = plugin.button(record.tools, t('清空最近文档'), 'trash-2', () => { if (plugin.currentPanel(record)) view.toggleClearConfirm?.(); });
           view.onToolsChange = syncButtons;
           view.onFilterClose = () => { if (plugin.currentPanel(record)) record.filterButton?.focus(); };
           record.dispose = () => { record.disposed = true; if (view.onToolsChange === syncButtons) view.onToolsChange = null; view.onFilterClose = null; record.tools?.remove(); };
@@ -240,7 +241,7 @@ const SidebarController = (() => {
         if (input) {
           record.input = input; record.open = !!input.value;
           const original = { placeholder: input.getAttribute('placeholder'), label: input.getAttribute('aria-label') };
-          const label = type === 'file-explorer' ? '筛选文件列表' : '筛选大纲';
+          const label = t(type === 'file-explorer' ? '筛选文件列表' : '筛选大纲');
           input.setAttribute('placeholder', label + '…'); input.setAttribute('aria-label', label);
           const currentInput = () => plugin.currentPanel(record) && view.search?.searchComponent?.inputEl === input && view.containerEl.contains(input);
           const change = () => { if (!currentInput()) return; if (input.value) record.open = true; plugin.schedule(); };
@@ -268,7 +269,7 @@ const SidebarController = (() => {
         }
         plugin.panelTools.set(host, record);
         record.tools = host.ownerDocument.createElement('div'); record.tools.className = 'tp-panel-tools'; host.append(record.tools);
-        if (record.input) record.filterButton = plugin.button(record.tools, type === 'outline' ? '筛选大纲' : '筛选文件列表', 'list-filter', () => {
+        if (record.input) record.filterButton = plugin.button(record.tools, t(type === 'outline' ? '筛选大纲' : '筛选文件列表'), 'list-filter', () => {
           if (plugin.currentPanel(record) && view.containerEl.contains(record.input)) toggleFileFilter(plugin, record);
         });
       }

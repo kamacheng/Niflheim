@@ -1,5 +1,9 @@
-/* Runtime orchestrator: workspace helpers, sidebar controller, focus, recents and settings are bundled above. */
-const { Plugin, PluginSettingTab, Setting, Menu, Modal, Notice, Scope, ItemView, FileView, setIcon } = require('obsidian');
+/* Runtime orchestrator: i18n, workspace helpers, sidebar controller, focus, recents and settings are bundled above. */
+const obsidianApi = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, Menu, Modal, Notice, Scope, ItemView, FileView, setIcon } = obsidianApi;
+const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
+  ? NiflheimI18n.t(key, values)
+  : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
 const { DEFAULTS, normalizeSettings, normalizePresets } = ThemeSettingsModel;
 const { fadeState, headerWidths, editEmbeddedImage, centerAutoReveal, followVisibleFile, attachTabDragging } = WorkspaceHelpers;
 const PersonalSettings = createPersonalSettings({ PluginSettingTab, Setting, Notice }, ThemeSettingsModel);
@@ -11,6 +15,7 @@ const CSS_SETTINGS = {
 
 module.exports = class PersonalUI extends Plugin {
   async onload() {
+    if (typeof NiflheimI18n !== 'undefined') NiflheimI18n.syncLanguage(obsidianApi, typeof document !== 'undefined' ? document : null);
     this.tabHeader = null;
     this.outlines = new Map();
     this.fileReveals = new Map();
@@ -20,8 +25,13 @@ module.exports = class PersonalUI extends Plugin {
     this.menu = null;
     this.menuHost = null;
     this.onResize = () => this.schedule();
+    this.resizeRegistered = false;
     this.frame = 0;
     this.stopped = false;
+    if (typeof this.registerDomEvent === 'function' && typeof window !== 'undefined') {
+      this.registerDomEvent(window, 'resize', this.onResize);
+      this.resizeRegistered = true;
+    }
     const data = await this.loadData();
     this.settings = ThemeSettingsModel.initialSettings(data);
     this.presets = normalizePresets(data?.savedPresets);
@@ -33,35 +43,39 @@ module.exports = class PersonalUI extends Plugin {
     this.sharedProfile = createSharedProfile(this,ThemeSettingsModel,ToolbarModel);
     try {
       const result = await this.sharedProfile.load(data);
-      if (result === 'local') new Notice('同步文件与本地外观均有改动。已保留本地设置，可在「个人方案」中选择要使用的版本。');
+      if (result === 'local') new Notice(t('同步文件与本地外观均有改动。已保留本地设置，可在「个人方案」中选择要使用的版本。'));
     } catch {
-      new Notice('无法应用外观同步文件。已保留本地设置，请检查 profile.json。');
+      new Notice(t('无法应用外观同步文件。已保留本地设置，请检查 profile.json。'));
     }
     if (this.stopped) return;
     this.recentDocuments = RecentDocuments.create(this, {ItemView, Notice}, history);
-    this.addCommand({id: 'open-recent-documents', name: '打开最近文档', callback: () => this.runUiAction(() => this.recentDocuments.ensureView(true))});
-    this.addCommand({id: 'clear-recent-documents', name: '清空最近文档', callback: () => this.runUiAction(() => { this.recentDocuments.clear(); new Notice('已清空当前库的最近文档记录。'); })});
+    this.addCommand({id: 'open-recent-documents', name: t('打开最近文档'), callback: () => this.runUiAction(() => this.recentDocuments.ensureView(true))});
+    this.addCommand({id: 'clear-recent-documents', name: t('清空最近文档'), callback: () => this.runUiAction(() => { this.recentDocuments.clear(); new Notice(t('已清空当前库的最近文档记录。')); })});
     this.addSettingTab(new PersonalSettings(this.app, this));
-    this.addCommand({ id: 'open-theme-settings', name: '打开外观与布局设置', callback: () => this.openSettings() });
-    this.addCommand({ id: 'open-functions', name: '打开功能面板', callback: () => this.openLauncher() });
+    this.addCommand({ id: 'open-theme-settings', name: t('打开外观与布局设置'), callback: () => this.openSettings() });
+    this.addCommand({ id: 'open-functions', name: t('打开功能面板'), callback: () => this.openLauncher() });
     this.focusMode = createFocusMode(this, {document, Notice, setIcon});
-    this.addCommand({ id: 'toggle-focus-mode', name: '切换正文专注（F6 操作／Escape 退出）', callback: () => this.focusMode.toggle() });
-    this.addCommand({ id: 'toggle-paragraph-focus', name: '切换专注中的段落聚焦', callback: () => this.focusMode.toggleParagraph() });
-    this.addCommand({ id: 'toggle-focus-outline', name: '切换专注中的右侧大纲', callback: () => this.focusMode.toggleOutline() });
-    this.addCommand({ id: 'toggle-focus-typewriter', name: '切换专注中的打字机居中', callback: () => this.focusMode.toggleTypewriter() });
+    this.addCommand({ id: 'toggle-focus-mode', name: t('切换正文专注（F6 操作／Escape 退出）'), callback: () => this.focusMode.toggle() });
+    this.addCommand({ id: 'toggle-paragraph-focus', name: t('切换专注中的段落聚焦'), callback: () => this.focusMode.toggleParagraph() });
+    this.addCommand({ id: 'toggle-focus-outline', name: t('切换专注中的右侧大纲'), callback: () => this.focusMode.toggleOutline() });
+    this.addCommand({ id: 'toggle-focus-typewriter', name: t('切换专注中的打字机居中'), callback: () => this.focusMode.toggleTypewriter() });
     this.registerEvent(this.app.workspace.on('css-change', () => this.schedule()));
     this.app.workspace.onLayoutReady(() => {
       if (this.stopped) return;
       this.pendingHiddenTabSwitch = Boolean(this.toolbarPrefs?.hiddenSidebarViews?.length);
       this.recentDocuments.start();
-      this.recentDocuments.ensureView(false).catch(() => { if (!this.stopped) new Notice('最近文档页签未能打开，可从命令面板重试。'); });
+      this.recentDocuments.ensureView(false).catch(() => { if (!this.stopped) new Notice(t('最近文档页签未能打开，可从命令面板重试。')); });
       this.sync();
     });
   }
 
   schedule() {
     if (this.stopped || this.frame) return;
-    this.frame = requestAnimationFrame(() => { this.frame = 0; this.sync(); });
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      this.frame = window.requestAnimationFrame(() => { this.frame = 0; this.sync(); });
+    } else {
+      this.sync();
+    }
   }
 
   openSettings() {
@@ -70,7 +84,7 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   saveSettings() {
-    if (this.stopped) return Promise.reject(new Error('设置页已重新加载，请重新打开后再修改。'));
+    if (this.stopped) return Promise.reject(new Error(t('设置页已重新加载，请重新打开后再修改。')));
     this.settings = normalizeSettings(this.settings);
     this.presets = normalizePresets(this.presets);
     const snapshot = { ...this.settings };
@@ -79,7 +93,7 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   settingsData(settings, presets, prefs = this.toolbarPrefs) {
-    if (this.historyMigrationBlocked) throw new Error('本机历史未迁移，请检查存储权限后重新加载插件。');
+    if (this.historyMigrationBlocked) throw new Error(t('本机历史未迁移，请检查存储权限后重新加载插件。'));
     const data = {...normalizeSettings(settings), settingsVersion: 2, savedPresets: normalizePresets(presets)};
     if (this.profileBase) data.profileBase = this.profileBase;
     const toolbar = ToolbarModel.normalizePrefs(prefs);
@@ -100,7 +114,7 @@ module.exports = class PersonalUI extends Plugin {
 
   togglePinned(id) {
     return this.saveToolbarPrefs(prefs => {
-      if (!prefs.pinned.includes(id) && prefs.pinned.length >= 30) throw new Error('最多置顶30个功能，请先取消不需要的置顶。');
+      if (!prefs.pinned.includes(id) && prefs.pinned.length >= 30) throw new Error(t('最多置顶30个功能，请先取消不需要的置顶。'));
       return {...prefs, pinned: prefs.pinned.includes(id) ? prefs.pinned.filter(k => k !== id) : [...prefs.pinned, id]};
     });
   }
@@ -126,7 +140,7 @@ module.exports = class PersonalUI extends Plugin {
     if (!clean) return Promise.resolve();
     return this.saveToolbarPrefs(prefs => {
       const list = Array.isArray(prefs.hiddenSidebarViews) ? prefs.hiddenSidebarViews : [];
-      if (hidden && !list.includes(clean) && list.length >= 60) throw new Error('最多隐藏 60 个侧栏页签，请先恢复部分页签。');
+      if (hidden && !list.includes(clean) && list.length >= 60) throw new Error(t('最多隐藏 60 个侧栏页签，请先恢复部分页签。'));
       const next = hidden ? (list.includes(clean) ? list : [...list, clean]) : list.filter(item => item !== clean);
       return { ...prefs, hiddenSidebarViews: next };
     }).then(() => {
@@ -150,40 +164,40 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   enqueueSave(operation) {
-    if (this.stopped) return Promise.reject(new Error('设置页已重新加载，请重新打开后再修改。'));
+    if (this.stopped) return Promise.reject(new Error(t('设置页已重新加载，请重新打开后再修改。')));
     this.saveQueue = (this.saveQueue || Promise.resolve()).catch(() => {}).then(() => {
-      if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+      if (this.stopped) throw new Error(t('设置页已重新加载，请重新打开后再修改。'));
       return operation();
     });
     return this.saveQueue;
   }
 
   async applyColorPalette(id) {
-    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    if (this.stopped) throw new Error(t('设置页已重新加载，请重新打开后再修改。'));
     this.settings = ThemeSettingsModel.applyColorPalette(this.settings, id);
     return this.saveSettings();
   }
 
   async resetColorPalette() {
-    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    if (this.stopped) throw new Error(t('设置页已重新加载，请重新打开后再修改。'));
     this.settings = ThemeSettingsModel.resetColorPalette(this.settings);
     return this.saveSettings();
   }
 
   async applyDarkPalette(id) {
-    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    if (this.stopped) throw new Error(t('设置页已重新加载，请重新打开后再修改。'));
     this.settings = ThemeSettingsModel.applyDarkPalette(this.settings, id);
     return this.saveSettings();
   }
 
   async resetDarkPalette() {
-    if (this.stopped) throw new Error('设置页已重新加载，请重新打开后再修改。');
+    if (this.stopped) throw new Error(t('设置页已重新加载，请重新打开后再修改。'));
     this.settings = ThemeSettingsModel.resetDarkPalette(this.settings);
     return this.saveSettings();
   }
 
   resetSetting(key) {
-    if (!Object.hasOwn(DEFAULTS, key)) return Promise.reject(new Error('未知设置项'));
+    if (!Object.hasOwn(DEFAULTS, key)) return Promise.reject(new Error(t('未知设置项')));
     this.settings[key] = DEFAULTS[key];
     return this.saveSettings();
   }
@@ -200,11 +214,11 @@ module.exports = class PersonalUI extends Plugin {
 
   async savePreset(name) {
     name = typeof name === 'string' ? name.trim() : '';
-    if (!name || name.length > 60) throw new Error('请输入1–60字的方案名称。');
+    if (!name || name.length > 60) throw new Error(t('请输入1–60字的方案名称。'));
     const snapshot = normalizeSettings(this.settings);
     return this.enqueueSave(async () => {
-      if (this.presets.some(p => p.name === name)) throw new Error('已有同名方案，请使用不同名称。');
-      if (this.presets.length >= 30) throw new Error('最多保存30个方案，请先删除不需要的方案。');
+      if (this.presets.some(p => p.name === name)) throw new Error(t('已有同名方案，请使用不同名称。'));
+      if (this.presets.length >= 30) throw new Error(t('最多保存30个方案，请先删除不需要的方案。'));
       let id = 'preset-' + Date.now().toString(36);
       while (this.presets.some(p => p.id === id)) id += '-1';
       const next = [...this.presets, {id, name, settings: snapshot}];
@@ -216,7 +230,7 @@ module.exports = class PersonalUI extends Plugin {
 
   applyPreset(id) {
     const preset = this.presets.find(p => p.id === id);
-    if (!preset) return Promise.reject(new Error('方案不存在。'));
+    if (!preset) return Promise.reject(new Error(t('方案不存在。')));
     this.settings = normalizeSettings(preset.settings);
     return this.saveSettings();
   }
@@ -224,7 +238,7 @@ module.exports = class PersonalUI extends Plugin {
   deletePreset(id) {
     const snapshot = normalizeSettings(this.settings);
     return this.enqueueSave(async () => {
-      if (!this.presets.some(p => p.id === id)) throw new Error('方案不存在。');
+      if (!this.presets.some(p => p.id === id)) throw new Error(t('方案不存在。'));
       const next = this.presets.filter(p => p.id !== id);
       await this.saveData(this.settingsData(snapshot, next));
       this.presets = next;
@@ -368,7 +382,7 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   command(id) {
-    if (!this.app.commands.executeCommandById(id)) new Notice('该功能当前不可用，请检查插件启用状态或当前文档。');
+    if (!this.app.commands.executeCommandById(id)) new Notice(t('该功能当前不可用，请检查插件启用状态或当前文档。'));
   }
 
   commandShortcut(command) {
@@ -402,7 +416,7 @@ module.exports = class PersonalUI extends Plugin {
 
   getLauncherItems() {
     const commands = Object.values(this.app.commands.commands);
-    const aliases = {'properties:open':'全部属性', 'obsidian-git:open-git-view':'Git 源码管理', 'better-md-diff:open-diff':'查看当前文档的 Git 差异'};
+    const aliases = {'properties:open': t('全部属性'), 'obsidian-git:open-git-view': t('Git 源码管理'), 'better-md-diff:open-diff': t('查看当前文档的 Git 差异')};
     const commandItems = commands.map(c => ({id:'command:'+c.id, label:aliases[c.id] || c.name, detail:aliases[c.id] ? c.name : '', icon:this.commandIcon(c), shortcut:this.commandShortcut(c), run:() => this.launchCommand(c.id)}));
     const actions = [], added = new Set();
     // Map verified native ribbon entries by plugin prefix (language-agnostic) without swallowing third-party callbacks.
@@ -413,15 +427,15 @@ module.exports = class PersonalUI extends Plugin {
       const mapped = nativeRibbonPrefixes[prefix];
       const match = mapped && commands.find(c => c.id === mapped);
       if (match) { const found = commandItems.find(a => a.id === 'command:'+match.id); if (!added.has(found.id)) { actions.push(found); added.add(found.id); } continue; }
-      actions.push({id:'ribbon:'+item.id, label:item.title, detail:'原生工具带入口', icon:item.icon || 'sparkles', shortcut:'', run:() => {
+      actions.push({id:'ribbon:'+item.id, label:item.title, detail:t('原生工具带入口'), icon:item.icon || 'sparkles', shortcut:'', run:() => {
         const current = this.app.workspace.leftRibbon?.items.find(i => i.id === item.id);
-        if (!current) throw new Error('该插件入口已移除。');
+        if (!current) throw new Error(t('该插件入口已移除。'));
         return current.callback(new MouseEvent('click', {bubbles:true}));
       }});
     }
     const items = actions.concat(commandItems.filter(item => !added.has(item.id)));
     for (const id of this.toolbarPrefs?.pinned || []) {
-      if (!items.some(item => item.id === id)) items.push({id, label:'暂不可用的置顶功能', detail:id + ' · 可取消置顶', icon:'alert-circle', shortcut:'', run:null});
+      if (!items.some(item => item.id === id)) items.push({id, label:t('暂不可用的置顶功能'), detail:t('{id} · 可取消置顶', { id }), icon:'alert-circle', shortcut:'', run:null});
     }
     return items;
   }
@@ -450,25 +464,28 @@ module.exports = class PersonalUI extends Plugin {
     if (!host) return;
     this.currentFileCleanup = followVisibleFile(this.app.workspace, FileView, () => !this.stopped);
     for (const event of ['layout-change', 'active-leaf-change', 'resize']) this.activeEvents.push(this.app.workspace.on(event, () => this.schedule()));
-    window.addEventListener('resize', this.onResize);
+    if (!this.resizeRegistered && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this.onResize);
+      this.manualResizeAttached = true;
+    }
     this.bar = document.createElement('div');
     this.bar.className = 'tp-global-bar';
     this.bar.setAttribute('role', 'region');
-    this.bar.setAttribute('aria-label', '全局导航与文档标签');
+    this.bar.setAttribute('aria-label', t('全局导航与文档标签'));
     this.left = document.createElement('div'); this.left.className = 'tp-global-left';
     this.center = document.createElement('div'); this.center.className = 'tp-tab-slot';
     this.right = document.createElement('div'); this.right.className = 'tp-global-right';
     this.bar.append(this.left, this.center, this.right);
     host.prepend(this.bar);
     this.sideButtons = {};
-    this.sideButtons.left = this.button(this.left, '收起／显示左侧栏', 'panel-left', () => this.runUiAction(() => this.command('app:toggle-left-sidebar')));
-    this.vaultButton = this.button(this.left, '切换知识库', 'chevron-down', () => this.openVault(), this.app.vault.getName());
+    this.sideButtons.left = this.button(this.left, t('收起／显示左侧栏'), 'panel-left', () => this.runUiAction(() => this.command('app:toggle-left-sidebar')));
+    this.vaultButton = this.button(this.left, t('切换知识库'), 'chevron-down', () => this.openVault(), this.app.vault.getName());
     this.vaultButton.classList.add('tp-vault-button');
     this.vaultButton.setAttribute('aria-haspopup', 'menu');
     this.vaultButton.setAttribute('aria-expanded', 'false');
-    this.button(this.right, '正文专注（F6 显示操作／Escape 退出）', 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
-    this.button(this.right, 'Obsidian 设置', 'settings', () => this.runUiAction(() => this.app.setting.open()), '设置');
-    this.sideButtons.right = this.button(this.right, '收起／显示右侧栏', 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
+    this.button(this.right, t('正文专注（F6 显示操作／Escape 退出）'), 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
+    this.button(this.right, t('Obsidian 设置'), 'settings', () => this.runUiAction(() => this.app.setting.open()), t('设置'));
+    this.sideButtons.right = this.button(this.right, t('收起／显示右侧栏'), 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
     this.topbarPins = null;
     this.topbarPinKey = '';
     this.resize = new ResizeObserver(() => this.schedule());
@@ -504,7 +521,8 @@ module.exports = class PersonalUI extends Plugin {
     if (key !== this.topbarPinKey) {
       this.topbarPins.textContent = '';
       for (const item of resolved) {
-        const b = this.button(this.topbarPins, item.shortcut ? `${item.label}（${item.shortcut}）` : item.label, item.icon || 'terminal', () => this.runUiAction(() => item.run()));
+        const tip = item.shortcut ? item.label + t('（{text}）', { text: item.shortcut }) : item.label;
+        const b = this.button(this.topbarPins, tip, item.icon || 'terminal', () => this.runUiAction(() => item.run()));
         b.classList.add('tp-topbar-pin-btn');
       }
       this.topbarPinKey = key;
@@ -568,10 +586,10 @@ module.exports = class PersonalUI extends Plugin {
       }
     } else {
       // Split groups retain their own native tab bars and drag/close behaviour.
-      const activeTitle = this.app.workspace.getActiveFile?.()?.basename || '切换文档';
-      const label = groups.length > 1 ? `${activeTitle} · ${groups.length} 个分屏` : activeTitle;
+      const activeTitle = this.app.workspace.getActiveFile?.()?.basename || t('切换文档');
+      const label = groups.length > 1 ? t('{title} · {count} 个分屏', { title: activeTitle, count: groups.length }) : activeTitle;
       if (!this.fallback) {
-        this.fallback = this.button(this.center, '快速切换文档', 'columns-2', () => this.command('switcher:open'), label);
+        this.fallback = this.button(this.center, t('快速切换文档'), 'columns-2', () => this.command('switcher:open'), label);
         this.fallback?.classList?.add('tp-split-switcher');
       } else {
         const textEl = this.fallback.querySelector?.('span:last-child');
@@ -646,7 +664,11 @@ module.exports = class PersonalUI extends Plugin {
     this.runUiAction(() => {
       const anchor = this.vaultButton;
       if (!anchor?.isConnected) return;
-      const ipc = anchor.ownerDocument.defaultView.electron.ipcRenderer;
+      const ipc = anchor.ownerDocument?.defaultView?.electron?.ipcRenderer;
+      if (typeof ipc?.sendSync !== 'function') {
+        this.command('app:open-vault');
+        return;
+      }
       const current = ipc.sendSync('vault').path;
       const vaults = ipc.sendSync('vault-list');
       const isCurrent = () => this.vaultButton === anchor && anchor.isConnected;
@@ -656,11 +678,11 @@ module.exports = class PersonalUI extends Plugin {
           add(require('path').basename(path), '', () => {
             if (!isCurrent() || ipc.sendSync('vault').path === path) return;
             if (ipc.sendSync('vault-list')[id]?.path !== path) return;
-            if (ipc.sendSync('vault-open', path, false) !== true) new Notice('无法打开该知识库，请从“管理仓库”检查路径。');
+            if (ipc.sendSync('vault-open', path, false) !== true) new Notice(t('无法打开该知识库，请从“管理仓库”检查路径。'));
           }, path === current);
         }
         menu.addSeparator();
-        add('管理仓库…', 'open-vault', () => this.command('app:open-vault'));
+        add(t('管理仓库…'), 'open-vault', () => this.command('app:open-vault'));
       }, null, isCurrent);
     });
   }
@@ -704,7 +726,10 @@ module.exports = class PersonalUI extends Plugin {
     this.currentFileCleanup?.(); this.currentFileCleanup = null;
     for (const ref of this.activeEvents) this.app.workspace.offref(ref);
     this.activeEvents = [];
-    window.removeEventListener('resize', this.onResize);
+    if (this.manualResizeAttached && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('resize', this.onResize);
+      this.manualResizeAttached = false;
+    }
     this.closeMenu();
     this.launcher?.close(); this.launcher = null;
     SidebarController.disposeSidebar(this, editEmbeddedImage);
@@ -724,7 +749,10 @@ module.exports = class PersonalUI extends Plugin {
     this.recentDocuments?.destroy();
     this.focusMode?.destroy();
     for (const dispose of this.nativeTrackingDisposers || []) dispose();
-    cancelAnimationFrame(this.frame); this.frame = 0;
+    if (this.frame && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(this.frame);
+    }
+    this.frame = 0;
     this.teardown();
   }
 };

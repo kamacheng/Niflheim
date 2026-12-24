@@ -1,9 +1,10 @@
 {
   "id": "niflheim",
   "name": "Niflheim",
-  "version": "2.5.2",
-  "minAppVersion": "1.14.4",
-  "description": "Customize your workspace with a built-in appearance, compact tabs, a reading focus mode and per-vault recent notes.",
+  "version": "1.0.0",
+  "minAppVersion": "1.8.0",
+  "description": "Built-in paper-toned palettes, compact header and tabs, sidebar tab visibility manager, focus mode, and per-vault recent notes.",
   "author": "kamacheng",
+  "authorUrl": "https://github.com/kamacheng",
   "isDesktopOnly": true
 }

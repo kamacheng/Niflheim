@@ -10,12 +10,14 @@ function stripExport(code) {
 }
 
 function loadPlugin(context) {
-  const bundle = [
+  const parts = [];
+  if (!context.NiflheimI18n) parts.push(stripExport(fs.readFileSync(path.join(srcDir, 'i18n.js'), 'utf8')));
+  parts.push(
     stripExport(fs.readFileSync(path.join(srcDir, 'workspace-helpers.js'), 'utf8')),
     stripExport(fs.readFileSync(path.join(srcDir, 'sidebar-controller.js'), 'utf8')),
     fs.readFileSync(path.join(srcDir, 'plugin.js'), 'utf8')
-  ].join('\n');
-  vm.runInNewContext(bundle, context);
+  );
+  vm.runInNewContext(parts.join('\n'), context);
   return context.module.exports;
 }
 

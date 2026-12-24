@@ -1,19 +1,43 @@
 {
   "name": "niflheim",
-  "version": "2.5.2",
+  "version": "1.0.0",
   "private": true,
+  "description": "Built-in paper-toned palettes, compact header and tabs, sidebar tab visibility manager, focus mode, and per-vault recent notes for Obsidian.",
+  "license": "MIT",
+  "author": "kamacheng",
+  "homepage": "https://github.com/kamacheng/Niflheim",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kamacheng/Niflheim.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kamacheng/Niflheim/issues"
+  },
   "scripts": {
     "build": "node build.cjs",
     "deploy": "node scripts/deploy-local.cjs",
+    "lint": "eslint src package.json --max-warnings 0",
     "pretest": "node build.cjs",
-    "test": "node scripts/test.cjs"
+    "test": "node scripts/test.cjs",
+    "check:release": "node scripts/check-release.cjs",
+    "check": "npm run lint && npm test && npm run check:release"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
+  "overrides": {
+    "eslint-plugin-obsidianmd": {
+      "obsidian": "$obsidian"
+    }
+  },
   "devDependencies": {
-    "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
-    "jsdom": "^29.1.1"
+    "@codemirror/state": "6.5.0",
+    "@codemirror/view": "6.38.6",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.4.2",
+    "jsdom": "^29.1.1",
+    "obsidian": "1.13.1",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.70.0"
   }
 }

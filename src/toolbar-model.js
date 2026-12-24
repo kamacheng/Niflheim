@@ -1,4 +1,5 @@
 const ToolbarModel = (() => {
+  const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
   const CORE_SIDEBAR_TYPES = new Set([
     'file-explorer', 'search', 'bookmarks', 'tag', 'outline', 'backlink',
     'outgoing-link', 'all-properties', 'file-properties', 'localgraph',
@@ -49,15 +50,15 @@ const ToolbarModel = (() => {
     return result;
   }
   function displayName(type, title) {
-    if (type === 'all-properties') return '全部属性';
-    if (type === 'git-view') return 'Git 源码管理';
+    if (type === 'all-properties') return t('全部属性');
+    if (type === 'git-view') return t('Git 源码管理');
     if (title && title !== type) return title;
-    return Object.hasOwn(KNOWN_TITLES, type) ? KNOWN_TITLES[type] : (title || type);
+    return Object.hasOwn(KNOWN_TITLES, type) ? t(KNOWN_TITLES[type]) : (title || type);
   }
   function sidebarPanelSource(type) {
     if (type === 'niflheim-recent-documents') return 'Niflheim';
-    if (CORE_SIDEBAR_TYPES.has(type)) return '内置';
-    return '第三方插件';
+    if (CORE_SIDEBAR_TYPES.has(type)) return t('内置');
+    return t('第三方插件');
   }
   function defaultSidebarSide(type) {
     return LEFT_SIDEBAR_TYPES.has(type) ? 'left' : 'right';
