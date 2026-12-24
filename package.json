@@ -1,6 +1,6 @@
 {
   "name": "niflheim",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Built-in paper-toned palettes, compact header and tabs, sidebar tab visibility manager, focus mode, and per-vault recent notes for Obsidian.",
   "license": "MIT",

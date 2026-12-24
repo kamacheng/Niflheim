@@ -28,7 +28,7 @@ export default defineConfig([
       sourceType: 'commonjs',
       globals: BASE_GLOBALS,
       parserOptions: {
-        projectService: true,
+        project: './tsconfig.lint.json',
         tsconfigRootDir: import.meta.dirname,
       },
     },
