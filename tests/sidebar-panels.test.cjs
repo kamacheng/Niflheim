@@ -362,6 +362,8 @@ test('unopened registered third-party views (e.g. re-enabled better-md-diff) app
       markdown: () => {},
       image: () => {},
       graph: () => {},
+      'git-read-only-file-view': () => {},
+      'git-split-diff-view': () => {},
       'better-md-diff-view': () => {},
       'outline': () => {},
       'custom-notes-panel': () => {}
@@ -390,6 +392,15 @@ test('unopened registered third-party views (e.g. re-enabled better-md-diff) app
   const after = plain(f.p.getSidebarPanels());
   assert.equal(after.right.some(x => x.type === 'better-md-diff-view'), true);
   assert.equal(after.available.some(x => x.type === 'better-md-diff-view'), false);
+
+  // Opening an incompatible view detaches the temporary leaf and throws a friendly Chinese error.
+  let detachedCount = 0;
+  f.workspace.getRightLeaf = () => ({
+    async setViewState() { throw new TypeError("Cannot read properties of undefined (reading 'split')"); },
+    detach() { detachedCount++; }
+  });
+  await assert.rejects(f.p.openSidebarView('broken-context-view', 'right'), /依赖特定文档上下文/);
+  assert.equal(detachedCount, 1);
 
   f.dom.window.close();
 });

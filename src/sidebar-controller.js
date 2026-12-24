@@ -136,7 +136,12 @@ const SidebarController = (() => {
     const side = preferredSide === 'left' ? 'left' : 'right';
     const leaf = side === 'left' ? workspace.getLeftLeaf?.(false) : workspace.getRightLeaf?.(false);
     if (!leaf || typeof leaf.setViewState !== 'function') throw new Error('当前无法自动加入该侧栏面板，请尝试从命令面板打开。');
-    await leaf.setViewState({ type, active: false });
+    try {
+      await leaf.setViewState({ type, active: false });
+    } catch {
+      try { leaf.detach?.(); } catch {}
+      throw new Error('该视图依赖特定文档上下文，无法直接加入侧栏。');
+    }
     return true;
   }
 

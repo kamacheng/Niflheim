@@ -10,7 +10,8 @@ const ToolbarModel = (() => {
   const NON_SIDEBAR_VIEWS = new Set([
     'empty', 'markdown', 'image', 'pdf', 'audio', 'video', 'canvas', 'bases',
     'graph', 'release-notes', 'webviewer', 'file-recovery', 'diff-view',
-    'split-diff-view', 'deferred', 'sync-activity', 'publish-changes', 'footnotes'
+    'split-diff-view', 'git-split-diff-view', 'git-read-only-file-view',
+    'deferred', 'sync-activity', 'publish-changes', 'footnotes'
   ]);
   const KNOWN_TITLES = Object.freeze({
     'file-explorer': '文件列表',
@@ -65,6 +66,7 @@ const ToolbarModel = (() => {
     if (typeof type !== 'string' || !type) return false;
     if (NON_SIDEBAR_VIEWS.has(type)) return false;
     if (Array.isArray(extensionTypes) && extensionTypes.includes(type)) return false;
+    if (/(?:^|[-_])read-only(?:$|[-_])|(?:^|[-_])file-view$|split-diff/i.test(type)) return false;
     return true;
   }
   function formatHotkey(hotkey, mac = false) {
