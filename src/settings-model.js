@@ -264,7 +264,7 @@ const ThemeSettingsModel = (() => {
     color(mode+'Accent','colors','强调色',mode,palette[mode][3],'--text-accent');
   }
   number('sidebarFont','sidebar','侧栏界面字号','搜索、链接、标签、属性与 Git 的界面字号。',11,16,.5,'px',12.5,{defaultValue:12.5});
-  boolean('collapseRibbon','sidebar','隐藏左侧功能区','通过顶栏的功能面板访问工具。关闭后沿用原生外观设置。',false);
+  boolean('collapseRibbon','sidebar','隐藏左侧功能区','隐藏原生左侧功能区，可通过命令面板打开功能面板或所需工具。关闭后沿用原生外观设置。',false);
   number('sidebarPadding','sidebar','侧栏左右留白','用于工具区及普通结果视图；导航树使用单独留白。',8,24,2,'px',12,{defaultValue:12});
   number('navigationPadding','sidebar','导航左右留白','文件列表与目录共用，不改变原生层级缩进。',12,32,2,'px',24,{defaultValue:24});
   number('fileHeight','files','文件列表高度上限','工具区下方居中；滚动只移动内部条目。',65,95,5,'%',85,{defaultValue:85});

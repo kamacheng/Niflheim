@@ -1,4 +1,4 @@
-# Niflheim 2.4.2
+# Niflheim 2.4.3
 
 适用于 Obsidian 桌面版的独立一体化外观与工作区插件。仅安装单个插件即可获得内置浅/深色外观、紧凑顶栏与分屏切换、侧栏精简工具、功能启动器、本机最近文档、沉浸专注模式与图片单击编辑，无需另装外部主题或辅助脚本。
 
@@ -14,7 +14,7 @@
 ## 安装与启用
 
 1. 在 Obsidian「设置 → 外观」选择默认主题（插件会自动尊重当前的浅色/深色模式选择）。
-2. 关闭目标库，将发布包 `dist/Niflheim-2.4.2.zip` 解压到库的 `.obsidian/plugins/` 下（如使用自定义配置目录，请替换 `.obsidian`）。
+2. 关闭目标库，将发布包 `dist/Niflheim-2.4.3.zip` 解压到库的 `.obsidian/plugins/` 下（如使用自定义配置目录，请替换 `.obsidian`）。
 3. 确认 `.obsidian/plugins/niflheim/` 下直接包含 `manifest.json`、`main.js`、`styles.css` 三个文件。
 4. 重新打开库，在「设置 → 第三方插件」启用 **Niflheim**；停用插件即可完整恢复原有外观。
 

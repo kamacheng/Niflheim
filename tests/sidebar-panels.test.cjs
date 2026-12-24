@@ -91,7 +91,9 @@ function workspaceFixture() {
   const events = new Set();
   const workspace = {
     leftSplit, rightSplit,
-    iterateLeaves(split, fn) { for (const leaf of allLeaves) if (leaf.getRoot() === split) fn(leaf); },
+    // Mirror Obsidian's short-circuit semantics: returning truthy stops iteration immediately.
+    iterateLeaves(split, fn) { for (const leaf of allLeaves) if (leaf.getRoot() === split && fn(leaf)) return true; return false; },
+    iterateAllLeaves(fn) { for (const leaf of allLeaves) if (fn(leaf)) return true; return false; },
     getLeavesOfType: type => allLeaves.filter(leaf => leaf.view.getViewType() === type),
     on(name, fn) { const ref = { name, fn }; events.add(ref); return ref; },
     offref(ref) { events.delete(ref); },
@@ -310,6 +312,19 @@ test('settings UI renders sidebar panel toggles under navigation, reacts to layo
   assert.equal(f.events.size, 0);
 
   settingsDom.window.close();
+  f.dom.window.close();
+});
+
+test('collectSidebarPanels handles short-circuit iterateLeaves fallback and DeferredView tabs without truncating', () => {
+  const f = workspaceFixture();
+  delete f.workspace.iterateAllLeaves;
+  // Simulate Obsidian DeferredView on background tabs.
+  for (const leaf of f.rightGroup.children.slice(1)) leaf.view.getViewType = () => 'deferred';
+  const inventory = plain(f.p.getSidebarPanels());
+  assert.equal(inventory.left.length, 2);
+  assert.deepEqual(inventory.right.map(x => x.type), [
+    'outgoing-link', 'all-properties', 'outline', 'git-view', 'better-md-diff-view'
+  ]);
   f.dom.window.close();
 });
 

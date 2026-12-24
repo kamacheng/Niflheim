@@ -50,22 +50,44 @@ const SidebarController = (() => {
     const readSide = (side, split) => {
       if (!workspace || !split) return;
       const leaves = [];
-      if (typeof workspace.iterateLeaves === 'function') workspace.iterateLeaves(split, leaf => leaves.push(leaf));
-      else if (typeof workspace.iterateAllLeaves === 'function') workspace.iterateAllLeaves(leaf => { if (leaf.getRoot?.() === split) leaves.push(leaf); });
+      // IMPORTANT: Obsidian's iterateLeaves stops early if callback returns truthy (e.g. Array.push length).
+      if (typeof workspace.iterateAllLeaves === 'function') {
+        workspace.iterateAllLeaves(leaf => {
+          if (leaf.getRoot?.() === split || split.containerEl?.contains?.(leaf.containerEl)) leaves.push(leaf);
+        });
+      } else if (typeof workspace.iterateLeaves === 'function') {
+        workspace.iterateLeaves(split, leaf => { leaves.push(leaf); });
+      }
       const seenSide = new Set();
-      for (const leaf of leaves) {
-        const type = leaf.view?.getViewType?.() || leaf.getViewState?.()?.type || leaf.tabHeaderEl?.dataset?.type || '';
-        if (!type || seenSide.has(type)) continue;
+      const pushEntry = (type, rawTitle) => {
+        if (!type || type === 'deferred' || type === 'empty' || seenSide.has(type)) return;
         seenSide.add(type);
         seenAll.add(type);
+        const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle || type) : (rawTitle || type);
+        const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
+        result[side].push({ type, title, source, hidden: hidden.has(type) });
+      };
+      for (const leaf of leaves) {
+        const type = leaf.tabHeaderEl?.dataset?.type
+          || leaf.getViewState?.()?.type
+          || leaf.view?.getViewType?.()
+          || '';
         const rawTitle = leaf.getDisplayText?.()
           || leaf.view?.getDisplayText?.()
           || leaf.tabHeaderEl?.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
           || leaf.tabHeaderEl?.getAttribute?.('aria-label')
           || type;
-        const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle) : rawTitle;
-        const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : '第三方插件';
-        result[side].push({ type, title, source, hidden: hidden.has(type) });
+        pushEntry(type, rawTitle);
+      }
+      if (typeof document !== 'undefined') {
+        const splitClass = side === 'left' ? '.mod-left-split' : '.mod-right-split';
+        for (const tab of document.querySelectorAll(`.workspace-split${splitClass} .workspace-tab-header`)) {
+          const type = tab.dataset?.type || '';
+          const rawTitle = tab.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
+            || tab.getAttribute?.('aria-label')
+            || type;
+          pushEntry(type, rawTitle);
+        }
       }
     };
     readSide('left', workspace?.leftSplit);
