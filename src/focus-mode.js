@@ -1,28 +1,68 @@
 /* Conservative Markdown blocks: compound containers remain readable together. */
-function focusLineNumbers(text, selections) {
-  const lines=text.split('\n'), starts=[];let offset=0;
-  for (const line of lines) {starts.push(offset);offset+=line.length+1;}
-  const groups=[];
-  const fence=line => line.match(/^\s*(?:>\s*)*(`{3,}|~{3,})/);
-  const heading=line => /^\s{0,3}#{1,6}(?:\s|$)/.test(line);
-  for (let i=0;i<lines.length;) {
-    const start=i, open=fence(lines[i]);
+function buildFocusGroups(lineCount, getLine) {
+  const groups = [];
+  const fence = line => line.match(/^\s*(?:>\s*)*(`{3,}|~{3,})/);
+  const heading = line => /^\s{0,3}#{1,6}(?:\s|$)/.test(line);
+  const starts = new Array(lineCount);
+  let offset = 0;
+  for (let i = 0; i < lineCount; i++) {
+    starts[i] = offset;
+    offset += getLine(i).length + 1;
+  }
+  for (let i = 0; i < lineCount;) {
+    const start = i, open = fence(getLine(i));
     if (open) {
       i++;
-      while (i<lines.length) {const close=fence(lines[i++]);if(close && close[1][0]===open[1][0] && close[1].length>=open[1].length) break;}
-    } else if (i===0 && lines[i]==='---') {
-      i++;while(i<lines.length && !/^(---|\.\.\.)\s*$/.test(lines[i])) i++;if(i<lines.length)i++;
-    } else if (!lines[i].trim() || heading(lines[i])) i++;
-    else if (i+1<lines.length && /^\s{0,3}(?:=+|-+)\s*$/.test(lines[i+1])) i+=2;
-    else {i++;while(i<lines.length && lines[i].trim() && !heading(lines[i]) && !fence(lines[i])) i++;}
-    groups.push({first:start,last:i-1,from:starts[start],to:starts[i-1]+lines[i-1].length});
+      while (i < lineCount) {
+        const close = fence(getLine(i++));
+        if (close && close[1][0] === open[1][0] && close[1].length >= open[1].length) break;
+      }
+    } else if (i === 0 && getLine(i) === '---') {
+      i++;
+      while (i < lineCount && !/^(---|\.\.\.)\s*$/.test(getLine(i))) i++;
+      if (i < lineCount) i++;
+    } else if (!getLine(i).trim() || heading(getLine(i))) {
+      i++;
+    } else if (i + 1 < lineCount && /^\s{0,3}(?:=+|-+)\s*$/.test(getLine(i + 1))) {
+      i += 2;
+    } else {
+      i++;
+      while (i < lineCount && getLine(i).trim() && !heading(getLine(i)) && !fence(getLine(i))) i++;
+    }
+    const lastLine = getLine(i - 1);
+    groups.push({ first: start, last: i - 1, from: starts[start], to: starts[i - 1] + lastLine.length });
   }
-  const result=new Set();
+  return groups;
+}
+function matchFocusGroups(groups, selections) {
+  const result = new Set();
   for (const range of selections) {
-    const from=Math.min(range.from,range.to), to=Math.max(range.from,range.to);
-    for (const group of groups) if (group.from<=to && group.to>=from) for(let i=group.first;i<=group.last;i++) result.add(i+1);
+    const from = Math.min(range.from, range.to), to = Math.max(range.from, range.to);
+    // Binary search for the first group whose end >= from.
+    let lo = 0, hi = groups.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (groups[mid].to < from) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let g = lo; g < groups.length && groups[g].from <= to; g++) {
+      for (let i = groups[g].first; i <= groups[g].last; i++) result.add(i + 1);
+    }
   }
-  return [...result].sort((a,b)=>a-b);
+  return [...result].sort((a, b) => a - b);
+}
+function focusLineNumbers(text, selections) {
+  const lines = text.split('\n');
+  return matchFocusGroups(buildFocusGroups(lines.length, i => lines[i]), selections);
+}
+function countFocusWords(text) {
+  if (!text) return { count: 0, minutes: 0 };
+  const clean = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  const cjk = (clean.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+  const latin = (clean.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+  const count = cjk + latin;
+  const minutes = count ? Math.max(1, Math.round(cjk / 350 + latin / 220)) : 0;
+  return { count, minutes };
 }
 /* Reversible, main-window-only view state. Never changes notes or settings. */
 function createFocusMode(plugin, options = {}) {
@@ -30,7 +70,7 @@ function createFocusMode(plugin, options = {}) {
     ? NiflheimI18n.t(key, values)
     : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
   const doc = options.document || document, win = doc.defaultView, ws = plugin.app.workspace;
-  let active = false, paragraph = false, typewriter = false, outlineShown = false, leaf = null, hotzone = null, controls = null, toast = null, toastTimer = 0, noteFocus = null;
+  let active = false, paragraph = false, typewriter = false, outlineShown = false, leaf = null, hotzone = null, controls = null, toast = null, wordBadge = null, toastTimer = 0, noteFocus = null;
   let destroyed = false, rightSnapshot = null, internalNavigation = 0, outlinePending = false, outlineLeaf = null, epoch = 0;
   function rightOutlines() {
     return ws.getLeavesOfType('outline').filter(item => item.containerEl?.ownerDocument === doc &&
@@ -74,14 +114,29 @@ function createFocusMode(plugin, options = {}) {
       .some(el => !el.hidden && win.getComputedStyle(el).display !== 'none' && win.getComputedStyle(el).visibility !== 'hidden');
     if (popup || event.target?.closest?.('input,textarea,[role="dialog"],[role="menu"]')) return;
     if (event.key === 'F6') {
-      if (leaf?.containerEl.contains(doc.activeElement)) noteFocus=doc.activeElement;
-      event.preventDefault();controls?.querySelector('button')?.focus();
+      event.preventDefault();
+      if (controls?.contains(doc.activeElement)) {
+        if (noteFocus?.isConnected) noteFocus.focus({ preventScroll: true });
+        else leaf?.view?.editor?.focus?.();
+      } else {
+        if (leaf?.containerEl.contains(doc.activeElement)) noteFocus = doc.activeElement;
+        controls?.querySelector('button')?.focus();
+      }
     }
     if (event.key === 'Escape') {event.preventDefault();api.exit();}
   }
   const editors = new Set();
+  const docGroupCache = new WeakMap();
   const editorEnabled = view => active && paragraph && !destroyed && view.dom.ownerDocument===doc && !!leaf?.containerEl.contains(view.dom);
   const typewriterEnabled = view => active && typewriter && !destroyed && view.dom.ownerDocument===doc && !!leaf?.containerEl.contains(view.dom);
+  function groupsForDoc(cmDoc) {
+    let cached = docGroupCache.get(cmDoc);
+    if (!cached) {
+      cached = buildFocusGroups(cmDoc.lines, i => cmDoc.line(i + 1).text);
+      docGroupCache.set(cmDoc, cached);
+    }
+    return cached;
+  }
   function centerEditor(view) {
     if (!typewriterEnabled(view)) return;
     const head = view.state?.selection?.main?.head;
@@ -93,19 +148,75 @@ function createFocusMode(plugin, options = {}) {
     const delta = coords.top - (rect.top + rect.height * 0.45);
     if (Math.abs(delta) > 4) scroller.scrollTop += delta;
   }
+  function centerReading(block) {
+    if (!active || !typewriter || !block?.isConnected) return;
+    const scroller = block.closest?.('.markdown-preview-view');
+    if (!scroller) return;
+    const sRect = scroller.getBoundingClientRect(), bRect = block.getBoundingClientRect();
+    if (!sRect.height) return;
+    const delta = (bRect.top + bRect.height * 0.35) - (sRect.top + sRect.height * 0.45);
+    if (Math.abs(delta) > 8) scroller.scrollTop += delta;
+  }
+  function updateWordBadge(overrideText) {
+    if (!active || !wordBadge) return;
+    let text = typeof overrideText === 'string' ? overrideText : '';
+    if (!text) {
+      for (const view of editors) {
+        if (leaf?.containerEl.contains(view.dom)) { text = view.state.doc.toString(); break; }
+      }
+      if (!text) text = typeof leaf?.view?.getViewData === 'function' ? leaf.view.getViewData() : (leaf?.view?.containerEl?.querySelector('.markdown-preview-section')?.textContent || '');
+    }
+    const { count, minutes } = countFocusWords(text);
+    const formatted = count.toLocaleString?.() || String(count);
+    wordBadge.textContent = count > 0
+      ? t('{count} 字 · 约 {min} 分钟', { count: formatted, min: minutes })
+      : t('0 字');
+  }
+  function syncWordBadge() {
+    const show = active && Boolean(plugin.settings?.focusWordCount);
+    if (!show) { clearWordBadgeTimer(); wordBadge?.remove(); wordBadge = null; return; }
+    if (!wordBadge || !wordBadge.isConnected) {
+      wordBadge = doc.createElement('div');
+      wordBadge.className = 'tp-focus-wordcount';
+      wordBadge.setAttribute('aria-live', 'off');
+      doc.body.append(wordBadge);
+    }
+    updateWordBadge();
+  }
+  let wordBadgeTimer = 0;
+  function clearWordBadgeTimer() {
+    if (wordBadgeTimer) { win.clearTimeout(wordBadgeTimer); wordBadgeTimer = 0; }
+  }
+  function scheduleWordBadge(view) {
+    if (!active || !wordBadge) return;
+    clearWordBadgeTimer();
+    wordBadgeTimer = win.setTimeout(() => {
+      wordBadgeTimer = 0;
+      if (!active || !wordBadge) return;
+      const text = view && editors.has(view) && leaf?.containerEl.contains(view.dom) ? view.state.doc.toString() : undefined;
+      updateWordBadge(text);
+    }, 250);
+  }
   function refreshEditors() {for (const view of editors) view.dispatch({});}
   function registerEditor() {
     try {
       const cm=options.loadCM ? options.loadCM() : {view:require('@codemirror/view')};
       const {ViewPlugin,Decoration,EditorView}=cm.view;
       const decorations = view => !editorEnabled(view) ? Decoration.none : Decoration.set(
-        focusLineNumbers(view.state.doc.toString(),view.state.selection.ranges)
+        matchFocusGroups(groupsForDoc(view.state.doc), view.state.selection.ranges)
           .map(line => Decoration.line({class:'tp-focus-current'}).range(view.state.doc.line(line).from)));
       const extension=ViewPlugin.fromClass(class {
-        constructor(view){this.view=view;editors.add(view);this.decorations=decorations(view);}
+        constructor(view){this.view=view;editors.add(view);this.wasEnabled=editorEnabled(view);this.decorations=decorations(view);}
         update(update){
-          this.decorations=decorations(update.view);
+          const nowEnabled=editorEnabled(update.view);
+          if (nowEnabled !== this.wasEnabled || (nowEnabled && (update.docChanged || update.selectionSet))) {
+            this.wasEnabled = nowEnabled;
+            this.decorations = decorations(update.view);
+          }
           if ((update.selectionSet || update.docChanged) && typewriterEnabled(update.view)) frame(() => centerEditor(update.view));
+          if (update.docChanged && active && wordBadge && leaf?.containerEl.contains(update.view.dom)) {
+            scheduleWordBadge(update.view);
+          }
         }
         destroy(){editors.delete(this.view);}
       },{decorations:value => value.decorations});
@@ -114,13 +225,18 @@ function createFocusMode(plugin, options = {}) {
       // Older/test loaders may not expose CM6. No host class means no dimming.
     }
   }
-  let readingObserver = null, readingHost = null, readingCurrent = null;
+  let readingObserver = null, readingHost = null, readingCurrent = null, readingFrame = 0;
   const readingBlocks = new Set(), readingListeners = [];
   function clearReading() {
+    if (readingFrame) { win.cancelAnimationFrame(readingFrame); frames.delete(readingFrame); readingFrame = 0; }
     readingObserver?.disconnect();readingObserver=null;
     for (const remove of readingListeners) remove();readingListeners.length=0;
     for (const block of readingBlocks) {unmark(block,'tp-focus-block');unmark(block,'tp-focus-current');}
     readingBlocks.clear();unmark(readingHost,'tp-paragraph-host');readingHost=null;readingCurrent=null;
+  }
+  function scheduleReadingSync(event) {
+    if (readingFrame) return;
+    readingFrame = frame(() => { readingFrame = 0; syncReading(event); });
   }
   function syncReading(event) {
     if (!active || !paragraph) return;
@@ -148,14 +264,22 @@ function createFocusMode(plugin, options = {}) {
       readingBlocks.add(block);mark(block,'tp-focus-block');
       if (selected.length ? selected.includes(block) : block===readingCurrent) mark(block,'tp-focus-current');else unmark(block,'tp-focus-current');
     }
+    if (clicked && typewriter) frame(() => centerReading(clicked));
   }
   function startReading() {
     const host=leaf.view.containerEl;
-    for (const [target,type] of [[host,'click'],[host,'keyup'],[host,'scroll'],[doc,'selectionchange']]) {
-      target.addEventListener(type,syncReading,type==='scroll');readingListeners.push(() => target.removeEventListener(type,syncReading,type==='scroll'));
+    const onScroll = event => scheduleReadingSync(event);
+    for (const [target,type,fn,capture] of [
+      [host,'click',syncReading,false],
+      [host,'keyup',syncReading,false],
+      [host,'scroll',onScroll,true],
+      [doc,'selectionchange',syncReading,false]
+    ]) {
+      target.addEventListener(type,fn,capture);
+      readingListeners.push(() => target.removeEventListener(type,fn,capture));
     }
-    readingObserver=new win.MutationObserver(() => syncReading());
-    readingObserver.observe(host,{childList:true,subtree:true,characterData:true});syncReading();
+    readingObserver=new win.MutationObserver(() => scheduleReadingSync());
+    readingObserver.observe(host,{childList:true,subtree:true});syncReading();
   }
   function mark(el, name) {
     if (!el || el.classList.contains(name)) return;
@@ -228,9 +352,10 @@ function createFocusMode(plugin, options = {}) {
     if (paragraph) startReading();
     refreshEditors();
     if (typewriter) for (const view of editors) centerEditor(view);
+    updateWordBadge();
   }
   function frame(fn) { const id = win.requestAnimationFrame(() => {frames.delete(id);fn();});frames.add(id);return id; }
-  function cancelFrames() { for (const id of frames) win.cancelAnimationFrame(id); frames.clear(); }
+  function cancelFrames() { for (const id of frames) win.cancelAnimationFrame(id); frames.clear(); readingFrame = 0; }
   function clearToast() {
     if (toastTimer) { win.clearTimeout(toastTimer); toastTimer = 0; }
     hotzone?.classList.remove('tp-focus-peek');
@@ -284,12 +409,32 @@ function createFocusMode(plugin, options = {}) {
     enter() {
       if (active) return true;
       if (outlinePending) return false;
-      leaf = ws.activeLeaf;
-      if (!eligible(leaf)) {leaf=null;return false;}
+      let target = ws.activeLeaf;
+      if (!eligible(target)) {
+        // Fall back to the visible Markdown leaf in mod-root when focus is in a sidebar.
+        const recent = typeof ws.getMostRecentLeaf === 'function' ? ws.getMostRecentLeaf(ws.rootSplit) : null;
+        const candidates = [recent, ...(typeof ws.getLeavesOfType === 'function' ? ws.getLeavesOfType('markdown') : [])];
+        const fallback = candidates.find(item => item && eligible(item) && item.isVisible?.() !== false);
+        if (fallback) {
+          target = fallback;
+          internalNavigation++;
+          try { ws.setActiveLeaf?.(target, { focus: false }); } finally { internalNavigation--; }
+        }
+      }
+      if (!eligible(target)) {
+        leaf = null;
+        if (!destroyed && !plugin.stopped && options.Notice) {
+          new options.Notice(t('请先打开一篇 Markdown 文档再进入正文专注。'));
+        }
+        return false;
+      }
+      leaf = target;
       rightSnapshot=snapshotRight();epoch++;
       noteFocus=leaf.containerEl.contains(doc.activeElement) ? doc.activeElement : null;
       preserveScroll(() => {
-        active=true;mark(doc.body,'tp-focus-mode');applyLeafMarks(leaf);makeControls();showEntryHint();
+        active=true;mark(doc.body,'tp-focus-mode');
+        if (plugin.settings?.focusShowTitle) mark(doc.body,'tp-focus-show-title');
+        applyLeafMarks(leaf);makeControls();showEntryHint();syncWordBadge();
       });
       if (plugin.settings?.focusDefaultParagraph && !paragraph) api.toggleParagraph();
       if (plugin.settings?.focusDefaultTypewriter && !typewriter) api.toggleTypewriter();
@@ -299,8 +444,8 @@ function createFocusMode(plugin, options = {}) {
       if (!active) return;
       const returnFocus=controls?.contains(doc.activeElement);
       if (rightSnapshot) rightSnapshot.returnLeaf=ws.activeLeaf===outlineLeaf ? leaf : ws.activeLeaf;
-      epoch++;cancelFrames();clearToast();preserveScroll(() => {
-        active=false;paragraph=false;typewriter=false;outlineShown=false;clearReading();refreshEditors();hotzone?.remove();hotzone=null;controls=null;clearOwned();
+      epoch++;cancelFrames();clearToast();clearWordBadgeTimer();preserveScroll(() => {
+        active=false;paragraph=false;typewriter=false;outlineShown=false;clearReading();refreshEditors();hotzone?.remove();hotzone=null;controls=null;wordBadge?.remove();wordBadge=null;clearOwned();
         restoreRight(rightSnapshot,rightSnapshot?.returnLeaf);rightSnapshot=null;outlineLeaf=null;
       });
       if (returnFocus && ws.activeLeaf===leaf) {
@@ -321,10 +466,17 @@ function createFocusMode(plugin, options = {}) {
       if (typewriter) {
         mark(doc.body,'tp-focus-typewriter');
         for (const view of editors) frame(() => centerEditor(view));
+        if (readingCurrent) frame(() => centerReading(readingCurrent));
       } else {
         unmark(doc.body,'tp-focus-typewriter');
       }
       updateButtons();return typewriter;
+    },
+    syncOptions() {
+      if (!active) return;
+      if (plugin.settings?.focusShowTitle) mark(doc.body, 'tp-focus-show-title');
+      else unmark(doc.body, 'tp-focus-show-title');
+      syncWordBadge();
     },
     async toggleOutline() {
       if (!active || outlinePending) return false;
@@ -370,7 +522,7 @@ function createFocusMode(plugin, options = {}) {
       }
       if (!eligible(leaf) || (!internalNavigation && ws.activeLeaf !== leaf && !allowedOutline)) api.exit();
     },
-    destroy(){destroyed=true;api.exit();cancelFrames();clearToast();doc.removeEventListener('keydown',keydown,true);for (const ref of refs) ws.offref(ref);refs.length=0;}
+    destroy(){destroyed=true;api.exit();cancelFrames();clearToast();clearWordBadgeTimer();doc.removeEventListener('keydown',keydown,true);for (const ref of refs) ws.offref(ref);refs.length=0;}
   };
   registerEditor();
   // CM consumes even an otherwise idle Escape; decide before its bubble handlers.

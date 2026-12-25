@@ -41,8 +41,8 @@ export default defineConfig([
       'obsidianmd/no-unsupported-api': 'error',
       'obsidianmd/prefer-create-el': 'warn',
       'obsidianmd/ui/sentence-case': ['warn', {
-        brands: ['Niflheim', 'Obsidian', 'Git', 'LXGW WenKai', 'HEX', 'RGB', 'RRGGBB'],
-        acronyms: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'F6', 'Esc', 'UI', 'CSS', 'ID'],
+        brands: ['Niflheim', 'Obsidian', 'Git', 'LXGW WenKai', 'HEX', 'RGB', 'RRGGBB', 'Markdown'],
+        acronyms: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'F6', 'Esc', 'UI', 'CSS', 'ID', 'JSON', 'PDF'],
       }],
     },
   },
@@ -50,8 +50,8 @@ export default defineConfig([
     files: ['src/i18n.js'],
     rules: {
       'obsidianmd/ui/sentence-case-locale-module': ['warn', {
-        brands: ['Niflheim', 'Obsidian', 'Git', 'LXGW WenKai', 'HEX', 'RGB', 'RRGGBB', 'Graphite white', 'Night slate', 'Mist pine', 'Moon blue', 'Old paper', 'Appearance', 'Files', 'Outline'],
-        acronyms: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'F6', 'Esc', 'UI', 'CSS', 'ID'],
+        brands: ['Niflheim', 'Obsidian', 'Git', 'LXGW WenKai', 'HEX', 'RGB', 'RRGGBB', 'Markdown', 'Graphite white', 'Night slate', 'Mist pine', 'Moon blue', 'Old paper', 'Moss field', 'Rose ash', 'Iris mist', 'Rain jade', 'Appearance', 'Files', 'Outline', 'Callout'],
+        acronyms: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'F6', 'Esc', 'UI', 'CSS', 'ID', 'JSON', 'PDF'],
       }],
     },
   },

@@ -6,7 +6,7 @@ const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
   : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
 const { DEFAULTS, normalizeSettings, normalizePresets } = ThemeSettingsModel;
 const { fadeState, headerWidths, editEmbeddedImage, centerAutoReveal, followVisibleFile, attachTabDragging } = WorkspaceHelpers;
-const PersonalSettings = createPersonalSettings({ PluginSettingTab, Setting, Notice }, ThemeSettingsModel);
+const PersonalSettings = createPersonalSettings({ PluginSettingTab, Setting, Notice, setIcon }, ThemeSettingsModel);
 const CSS_SETTINGS = {
   sidebarFont: ['--tp-sidebar-font', 'px'], sidebarPadding: ['--tp-sidebar-padding', 'px'], navigationPadding: ['--tp-navigation-padding', 'px'],
   fileHeight: ['--tp-file-height', '%'], fileFade: ['--tp-file-fade-size', 'px'], fileFont: ['--tp-file-font', 'px'],
@@ -58,18 +58,23 @@ module.exports = class PersonalUI extends Plugin {
       new Notice(t('无法应用外观同步文件。已保留本地设置，请检查 profile.json。'));
     }
     if (this.stopped) return;
-    this.recentDocuments = RecentDocuments.create(this, {ItemView, Notice}, history);
+    this.recentDocuments = RecentDocuments.create(this, {ItemView, Notice, Menu, setIcon}, history);
     this.addCommand({id: 'open-recent-documents', name: t('打开最近文档'), callback: () => this.runUiAction(() => this.recentDocuments.ensureView(true))});
     this.addCommand({id: 'clear-recent-documents', name: t('清空最近文档'), callback: () => this.runUiAction(() => { this.recentDocuments.clear(); new Notice(t('已清空当前库的最近文档记录。')); })});
-    this.addSettingTab(new PersonalSettings(this.app, this));
+    this.settingsTab = new PersonalSettings(this.app, this);
+    this.addSettingTab(this.settingsTab);
     this.addCommand({ id: 'open-theme-settings', name: t('打开外观与布局设置'), callback: () => this.openSettings() });
     this.addCommand({ id: 'open-functions', name: t('打开功能面板'), callback: () => this.openLauncher() });
+    this.addCommand({ id: 'toggle-color-scheme', name: t('切换浅色／深色模式'), callback: () => this.runUiAction(() => this.toggleColorScheme()) });
     this.focusMode = createFocusMode(this, {document, Notice, setIcon});
     this.addCommand({ id: 'toggle-focus-mode', name: t('切换正文专注（F6 操作／Escape 退出）'), callback: () => this.focusMode.toggle() });
     this.addCommand({ id: 'toggle-paragraph-focus', name: t('切换专注中的段落聚焦'), callback: () => this.focusMode.toggleParagraph() });
     this.addCommand({ id: 'toggle-focus-outline', name: t('切换专注中的右侧大纲'), callback: () => this.focusMode.toggleOutline() });
     this.addCommand({ id: 'toggle-focus-typewriter', name: t('切换专注中的打字机居中'), callback: () => this.focusMode.toggleTypewriter() });
-    this.registerEvent(this.app.workspace.on('css-change', () => this.schedule()));
+    this.registerEvent(this.app.workspace.on('css-change', () => {
+      this.settingsTab?.syncColorSchemeFromBody?.();
+      this.schedule();
+    }));
     this.app.workspace.onLayoutReady(() => {
       if (this.stopped) return;
       this.pendingHiddenTabSwitch = Boolean(this.toolbarPrefs?.hiddenSidebarViews?.length);
@@ -88,9 +93,11 @@ module.exports = class PersonalUI extends Plugin {
     }
   }
 
-  openSettings() {
+  openSettings(page) {
+    if (typeof page === 'string' && page && this.settingsTab) this.settingsTab.activePage = page;
     this.app.setting.open();
     this.app.setting.openTabById(this.manifest.id);
+    if (typeof page === 'string' && page && this.settingsTab?.panels?.has?.(page)) this.settingsTab.showPage(page, false);
   }
 
   saveSettings() {
@@ -145,6 +152,10 @@ module.exports = class PersonalUI extends Plugin {
     }
   }
 
+  notify(message) {
+    if (!this.stopped && message) new Notice(message);
+  }
+
   setSidebarViewHidden(type, hidden) {
     const clean = typeof type === 'string' ? type.trim() : '';
     if (!clean) return Promise.resolve();
@@ -154,7 +165,7 @@ module.exports = class PersonalUI extends Plugin {
       const next = hidden ? (list.includes(clean) ? list : [...list, clean]) : list.filter(item => item !== clean);
       return { ...prefs, hiddenSidebarViews: next };
     }).then(() => {
-      if (!this.stopped) this.syncSidebarHeaders({ switchActive: Boolean(hidden) });
+      if (!this.stopped) this.syncSidebarHeaders({ switchActive: Boolean(hidden), notifyEmpty: Boolean(hidden) });
     });
   }
 
@@ -208,10 +219,38 @@ module.exports = class PersonalUI extends Plugin {
 
   switchColorScheme(mode) {
     if (this.stopped || (mode !== 'dark' && mode !== 'light') || typeof document === 'undefined') return false;
-    const current = document.body.classList.contains('theme-dark') ? 'dark' : 'light';
-    if (current === mode) return false;
-    const commandId = mode === 'dark' ? 'theme:use-dark' : 'theme:use-light';
-    return Boolean(this.app.commands?.executeCommandById?.(commandId));
+    const isDark = () => document.body.classList.contains('theme-dark');
+    const targetDark = mode === 'dark';
+    if (isDark() === targetDark) return false;
+    const targetTheme = targetDark ? 'obsidian' : 'moonstone';
+    const commands = this.app.commands;
+    // Obsidian < 1.10 exposed explicit use-dark / use-light commands; 1.10+ replaced them with a unified toggle.
+    const explicitCommand = targetDark ? 'theme:use-dark' : 'theme:use-light';
+    if (commands?.executeCommandById?.(explicitCommand) && isDark() === targetDark) return true;
+    if (commands?.executeCommandById?.('theme:toggle-light-dark') && isDark() === targetDark) return true;
+    if (typeof this.app.changeTheme === 'function') {
+      this.app.changeTheme(targetTheme);
+      if (isDark() === targetDark) return true;
+    }
+    if (typeof this.app.setTheme === 'function') {
+      this.app.setTheme(targetTheme);
+      this.app.vault?.setConfig?.('theme', targetTheme);
+      this.app.workspace?.trigger?.('css-change');
+      if (isDark() === targetDark) return true;
+    }
+    if (typeof this.app.vault?.setConfig === 'function' && typeof this.app.updateTheme === 'function') {
+      this.app.vault.setConfig('theme', targetTheme);
+      this.app.updateTheme();
+      this.app.workspace?.trigger?.('css-change');
+      return isDark() === targetDark;
+    }
+    return false;
+  }
+
+  toggleColorScheme() {
+    if (this.stopped || typeof document === 'undefined') return false;
+    const next = document.body.classList.contains('theme-dark') ? 'light' : 'dark';
+    return this.switchColorScheme(next);
   }
 
   resetSetting(key) {
@@ -260,6 +299,76 @@ module.exports = class PersonalUI extends Plugin {
       const next = this.presets.filter(p => p.id !== id);
       await this.saveData(this.settingsData(snapshot, next));
       this.presets = next;
+    });
+  }
+
+  updatePreset(id) {
+    const snapshot = normalizeSettings(this.settings);
+    return this.enqueueSave(async () => {
+      const index = this.presets.findIndex(p => p.id === id);
+      if (index < 0) throw new Error(t('方案不存在。'));
+      const next = this.presets.map((p, i) => (i === index ? { ...p, settings: snapshot } : p));
+      await this.saveData(this.settingsData(snapshot, next));
+      this.presets = next;
+    });
+  }
+
+  async renamePreset(id, nextName) {
+    const name = typeof nextName === 'string' ? nextName.trim() : '';
+    if (!name || name.length > 60) throw new Error(t('请输入1–60字的方案名称。'));
+    const snapshot = normalizeSettings(this.settings);
+    return this.enqueueSave(async () => {
+      const index = this.presets.findIndex(p => p.id === id);
+      if (index < 0) throw new Error(t('方案不存在。'));
+      if (this.presets.some(p => p.id !== id && p.name === name)) throw new Error(t('已有同名方案，请使用不同名称。'));
+      const next = this.presets.map((p, i) => (i === index ? { ...p, name } : p));
+      await this.saveData(this.settingsData(snapshot, next));
+      this.presets = next;
+    });
+  }
+
+  exportPresets(id) {
+    const list = id ? this.presets.filter(p => p.id === id) : this.presets;
+    return JSON.stringify({ schema: 1, savedPresets: normalizePresets(list) }, null, 2);
+  }
+
+  importPresets(rawJson) {
+    let parsed;
+    try { parsed = JSON.parse(String(rawJson || '').replace(/^\uFEFF/, '')); }
+    catch { return Promise.reject(new Error(t('方案 JSON 格式无效，请检查内容。'))); }
+    const source = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.savedPresets) ? parsed.savedPresets : (parsed?.name && parsed?.settings ? [parsed] : null);
+    if (!source) return Promise.reject(new Error(t('未在 JSON 中找到有效的方案数据。')));
+    const incoming = normalizePresets(source.map((item, idx) => ({
+      id: typeof item?.id === 'string' && /^[-\w]{1,80}$/.test(item.id) ? item.id : `preset-imp-${Date.now().toString(36)}-${idx}`,
+      name: item?.name,
+      settings: item?.settings
+    })));
+    if (!incoming.length) return Promise.reject(new Error(t('未在 JSON 中找到有效的方案数据。')));
+    const snapshot = normalizeSettings(this.settings);
+    return this.enqueueSave(async () => {
+      const merged = [...this.presets];
+      const existingNames = new Set(merged.map(p => p.name));
+      const existingIds = new Set(merged.map(p => p.id));
+      let added = 0;
+      for (const item of incoming) {
+        if (merged.length >= 30) break;
+        let name = item.name;
+        let suffix = 2;
+        while (existingNames.has(name)) {
+          const tag = ` (${suffix++})`;
+          name = item.name.slice(0, 60 - tag.length) + tag;
+        }
+        let id = item.id;
+        while (existingIds.has(id)) id += '-1';
+        existingNames.add(name);
+        existingIds.add(id);
+        merged.push({ id, name, settings: item.settings });
+        added++;
+      }
+      if (!added) throw new Error(t('最多保存30个方案，请先删除不需要的方案。'));
+      await this.saveData(this.settingsData(snapshot, merged));
+      this.presets = merged;
+      return added;
     });
   }
 
@@ -380,6 +489,8 @@ module.exports = class PersonalUI extends Plugin {
     document.body.classList.toggle('tp-no-outline-fade', this.settings.fadeSize === 0);
     document.body.classList.toggle('tp-no-file-fade', this.settings.fileFade === 0);
     this.applyThemeOverrides();
+    this.focusMode?.syncOptions?.();
+    this.recentDocuments?.syncOptions?.();
   }
 
   button(parent, label, icon, action, text = '') {
@@ -482,7 +593,7 @@ module.exports = class PersonalUI extends Plugin {
     const host = document.querySelector('.app-container');
     if (!host) return;
     this.currentFileCleanup = followVisibleFile(this.app.workspace, FileView, () => !this.stopped);
-    for (const event of ['layout-change', 'active-leaf-change', 'resize']) this.activeEvents.push(this.app.workspace.on(event, () => this.schedule()));
+    for (const event of ['layout-change', 'active-leaf-change', 'file-open', 'resize']) this.activeEvents.push(this.app.workspace.on(event, () => this.schedule()));
     if (!this.resizeRegistered && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', this.onResize);
       this.manualResizeAttached = true;
@@ -501,7 +612,17 @@ module.exports = class PersonalUI extends Plugin {
     this.vaultButton.classList.add('tp-vault-button');
     this.vaultButton.setAttribute('aria-haspopup', 'dialog');
     this.button(this.right, t('正文专注（F6 显示操作／Escape 退出）'), 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
-    this.button(this.right, t('Obsidian 设置'), 'settings', () => this.runUiAction(() => this.app.setting.open()), t('设置'));
+    const settingsBtn = this.button(this.right, t('Obsidian 设置'), 'settings', () => this.runUiAction(() => this.app.setting.open()), t('设置'));
+    settingsBtn.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      this.showActionMenu(settingsBtn, add => {
+        const dark = typeof document !== 'undefined' && document.body?.classList?.contains('theme-dark');
+        add(t('Niflheim 外观与布局设置'), 'palette', () => this.openSettings());
+        add(t(dark ? '切换至浅色模式' : '切换至深色模式'), dark ? 'sun' : 'moon', () => this.toggleColorScheme());
+        add(t('打开功能面板'), 'layout-grid', () => this.openLauncher());
+        add(t('Obsidian 原生设置'), 'settings', () => this.app.setting.open());
+      });
+    });
     this.sideButtons.right = this.button(this.right, t('收起／显示右侧栏'), 'panel-right', () => this.runUiAction(() => this.command('app:toggle-right-sidebar')));
     this.topbarPins = null;
     this.topbarPinKey = '';
@@ -517,11 +638,43 @@ module.exports = class PersonalUI extends Plugin {
     }
   }
 
+  resolvePinnedItem(id) {
+    if (typeof id !== 'string') return null;
+    const aliases = {'properties:open': t('全部属性'), 'obsidian-git:open-git-view': t('Git 源码管理'), 'better-md-diff:open-diff': t('查看当前文档的 Git 差异')};
+    if (id.startsWith('command:')) {
+      const cmdId = id.slice(8);
+      const cmd = this.app?.commands?.commands?.[cmdId];
+      if (cmd) return { id, label: aliases[cmd.id] || cmd.name, icon: this.commandIcon(cmd), shortcut: this.commandShortcut(cmd), run: () => this.launchCommand(cmd.id) };
+    } else if (id.startsWith('ribbon:')) {
+      const ribId = id.slice(7);
+      const item = (this.app?.workspace?.leftRibbon?.items || []).find(entry => entry.id === ribId && typeof entry.callback === 'function');
+      if (item) {
+        return {
+          id, label: item.title, icon: item.icon || 'sparkles', shortcut: '',
+          run: () => {
+            const current = this.app.workspace.leftRibbon?.items.find(i => i.id === ribId);
+            if (!current) throw new Error(t('该插件入口已移除。'));
+            return current.callback(new MouseEvent('click', { bubbles: true }));
+          }
+        };
+      }
+    }
+    return null;
+  }
+
   syncTopbarPins() {
     if (!this.right) return 0;
     const pinned = this.settings?.topbarPins ? ToolbarModel.normalizePrefs(this.toolbarPrefs).pinned.slice(0, 3) : [];
-    const items = pinned.length ? this.getLauncherItems() : [];
-    const resolved = pinned.map(id => items.find(i => i.id === id && typeof i.run === 'function')).filter(Boolean);
+    let resolved = [];
+    if (pinned.length) {
+      const hasCustomCatalog = Object.hasOwn(this, 'getLauncherItems');
+      if (hasCustomCatalog) {
+        const items = this.getLauncherItems();
+        resolved = pinned.map(id => items.find(i => i.id === id && typeof i.run === 'function')).filter(Boolean);
+      } else {
+        resolved = pinned.map(id => this.resolvePinnedItem(id)).filter(Boolean);
+      }
+    }
     if (!resolved.length) {
       this.topbarPins?.remove();
       this.topbarPins = null;
@@ -615,9 +768,31 @@ module.exports = class PersonalUI extends Plugin {
     for (const tabs of groups) this.revealSelectedTab(tabs);
   }
 
+  updateTabStripFade(strip) {
+    if (!strip?.isConnected || !strip.style) return;
+    const state = fadeState(strip.scrollLeft, strip.scrollWidth, strip.clientWidth);
+    const leftVal = state.top ? '0' : '1';
+    const rightVal = state.bottom ? '0' : '1';
+    if (strip.style.getPropertyValue('--tp-tab-fade-left') !== leftVal) strip.style.setProperty('--tp-tab-fade-left', leftVal);
+    if (strip.style.getPropertyValue('--tp-tab-fade-right') !== rightVal) strip.style.setProperty('--tp-tab-fade-right', rightVal);
+  }
+
   revealSelectedTab(tabs) {
     if (this.focusMode?.active || tabs.classList.contains('mod-stacked') || document.body.classList.contains('tp-tab-drop-active')) return;
     const strip = tabs.querySelector(':scope > .workspace-tab-header-container > .workspace-tab-header-container-inner');
+    if (strip && strip.clientWidth) {
+      if (!this.tabFadeListeners) this.tabFadeListeners = new Map();
+      if (!this.tabFadeListeners.has(strip)) {
+        const onScroll = () => this.updateTabStripFade(strip);
+        strip.addEventListener('scroll', onScroll, { passive: true });
+        this.tabFadeListeners.set(strip, () => {
+          strip.removeEventListener('scroll', onScroll);
+          strip.style?.removeProperty('--tp-tab-fade-left');
+          strip.style?.removeProperty('--tp-tab-fade-right');
+        });
+      }
+      this.updateTabStripFade(strip);
+    }
     const selected = strip?.querySelector(':scope > .workspace-tab-header.is-active');
     if (!selected || !strip.clientWidth) return;
     const widths = this.tabWidths ||= new WeakMap();
@@ -630,11 +805,12 @@ module.exports = class PersonalUI extends Plugin {
     const box = strip.getBoundingClientRect(), tab = selected.getBoundingClientRect();
     if (tab.left < box.left - .5) strip.scrollLeft += Math.floor(tab.left - box.left);
     else if (tab.right > box.right + .5) strip.scrollLeft += Math.ceil(tab.right - box.right);
+    this.updateTabStripFade(strip);
   }
 
   syncSidebarHeaders(options = {}) {
     const switchActive = Boolean(options.switchActive || this.pendingHiddenTabSwitch);
-    SidebarController.syncSidebarHeaders(this, { switchActive });
+    SidebarController.syncSidebarHeaders(this, { switchActive, notifyEmpty: Boolean(options.notifyEmpty) });
     if (this.sidebarHosts?.size) this.pendingHiddenTabSwitch = false;
   }
 
@@ -728,6 +904,8 @@ module.exports = class PersonalUI extends Plugin {
     }
     this.closeMenu();
     this.launcher?.close(); this.launcher = null;
+    for (const dispose of this.tabFadeListeners?.values() || []) dispose();
+    this.tabFadeListeners?.clear();
     SidebarController.disposeSidebar(this, editEmbeddedImage);
     this.resize?.disconnect(); this.resize = null;
     this.tabWidths = null;

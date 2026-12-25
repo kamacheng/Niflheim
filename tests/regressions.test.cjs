@@ -29,3 +29,20 @@ test('single-axis margin and width overrides do not cover unrelated layout',()=>
  const y=activeRules({pagePaddingY:20});assert.match(y,/padding-block: 20px/);assert.doesNotMatch(y,/--file-margins|padding-inline/);
  const width=activeRules({contentWidth:800});assert.doesNotMatch(width,/workspace-split\.mod-root|view-header/);assert.match(width,/markdown-source-view/);
 });
+test('runtime preset overwrite, rename and JSON export/import enforce validation and deduplication',async()=>{
+ const p=plugin();p.saveData=async()=>{};
+ const id=await p.savePreset('阅读');
+ p.settings.contentWidth=1020;
+ await p.updatePreset(id);
+ assert.equal(p.presets[0].settings.contentWidth,1020);
+ await p.renamePreset(id,'深读');
+ assert.equal(p.presets[0].name,'深读');
+ await assert.rejects(p.renamePreset(id,'   '),/1–60/);
+ const exported=p.exportPresets();
+ assert.match(exported,/深读/);
+ const added=await p.importPresets(exported);
+ assert.equal(added,1);
+ assert.equal(p.presets.length,2);
+ assert.equal(p.presets[1].name,'深读 (2)');
+ await assert.rejects(p.importPresets('{invalid'),/JSON/);
+});

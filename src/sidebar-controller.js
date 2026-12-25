@@ -37,6 +37,8 @@ const SidebarController = (() => {
             const leaf = type && plugin.app?.workspace?.getLeavesOfType?.(type)?.find(item => item.tabHeaderEl === fallback);
             if (typeof leaf?.parent?.setActiveLeaf === 'function') leaf.parent.setActiveLeaf(leaf, { focus: false });
             else fallback.click?.();
+          } else if (options.notifyEmpty && typeof plugin.notify === 'function') {
+            plugin.notify(t('该侧栏组已无其他可见页签，可随时在设置中恢复。'));
           }
         }
       }
@@ -61,14 +63,23 @@ const SidebarController = (() => {
         workspace.iterateLeaves(split, leaf => { leaves.push(leaf); });
       }
       const seenSide = new Set();
-      const pushEntry = (type, rawTitle) => {
+      const extractIcon = (leaf, tab, type) => {
+        const fromView = leaf?.view?.getIcon?.();
+        if (typeof fromView === 'string' && fromView) return fromView;
+        const svgCls = tab?.querySelector?.('svg')?.getAttribute?.('class') || '';
+        const match = svgCls.match(/lucide-([\w-]+)/);
+        if (match) return match[1];
+        return toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left';
+      };
+      const pushEntry = (type, rawTitle, icon) => {
         if (!type || type === 'deferred' || type === 'empty' || seenSide.has(type)) return;
         seenSide.add(type);
         seenAll.add(type);
         const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle || type) : (rawTitle || type);
         const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
-        known.set(type, { title, side });
-        result[side].push({ type, title, source, side, hidden: hidden.has(type) });
+        const resolvedIcon = icon || known.get(type)?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
+        known.set(type, { title, side, icon: resolvedIcon });
+        result[side].push({ type, title, source, side, icon: resolvedIcon, hidden: hidden.has(type) });
       };
       for (const leaf of leaves) {
         const type = leaf.tabHeaderEl?.dataset?.type
@@ -80,7 +91,7 @@ const SidebarController = (() => {
           || leaf.tabHeaderEl?.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
           || leaf.tabHeaderEl?.getAttribute?.('aria-label')
           || type;
-        pushEntry(type, rawTitle);
+        pushEntry(type, rawTitle, extractIcon(leaf, leaf.tabHeaderEl, type));
       }
       if (typeof document !== 'undefined') {
         const splitClass = side === 'left' ? '.mod-left-split' : '.mod-right-split';
@@ -89,7 +100,7 @@ const SidebarController = (() => {
           const rawTitle = tab.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
             || tab.getAttribute?.('aria-label')
             || type;
-          pushEntry(type, rawTitle);
+          pushEntry(type, rawTitle, extractIcon(null, tab, type));
         }
       }
     };
@@ -112,7 +123,8 @@ const SidebarController = (() => {
       const title = cached?.title || (knownTitle && knownTitle !== type ? knownTitle : '') || matchedManifest?.name || type;
       const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
       const side = cached?.side || (toolbarModel?.defaultSidebarSide ? toolbarModel.defaultSidebarSide(type) : 'right');
-      result.available.push({ type, title, source, side, hidden: true, unopened: true });
+      const icon = cached?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
+      result.available.push({ type, title, source, side, icon, hidden: true, unopened: true });
     }
 
     for (const type of hidden) {
@@ -120,7 +132,8 @@ const SidebarController = (() => {
       const cached = known.get(type);
       const title = toolbarModel?.displayName ? toolbarModel.displayName(type, cached?.title || type) : (cached?.title || type);
       const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
-      result.orphan.push({ type, title, source, hidden: true });
+      const icon = cached?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
+      result.orphan.push({ type, title, source, icon, hidden: true });
     }
     return result;
   }
@@ -146,31 +159,70 @@ const SidebarController = (() => {
     return true;
   }
 
+  function revealCurrentFile(plugin, view) {
+    if (!view) return;
+    const activeFile = plugin.app?.workspace?.getActiveFile?.();
+    if (typeof view.revealActiveFile === 'function' && view.activeDom) {
+      view.revealActiveFile();
+    } else if (activeFile && typeof view.revealInFolder === 'function') {
+      view.revealInFolder(activeFile);
+    } else if (typeof view.revealActiveFile === 'function') {
+      view.revealActiveFile();
+    } else {
+      plugin.command?.('file-explorer:reveal-active-file');
+    }
+  }
+
+  function dispatchNativeAction(plugin, record, native, anchor, isSort = false) {
+    if (!plugin.currentPanel(record) || !native) return;
+    if (!record.view.containerEl.querySelector('.nav-header')?.contains(native)) return;
+    if (native.disabled || native.getAttribute('aria-disabled') === 'true') return;
+    const rect = anchor.getBoundingClientRect();
+    const click = new native.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, clientX: rect.left, clientY: rect.bottom });
+    // Native sort binds menu lifetime to currentTarget; the hidden source would close it after 500ms.
+    if (isSort) Object.defineProperty(click, 'currentTarget', { value: anchor });
+    native.dispatchEvent(click);
+    plugin.schedule();
+  }
+
   function syncFlatPanelTools(plugin, record, setIcon) {
     if (!plugin.currentPanel(record)) return;
+    const isFileExplorer = record.view.getViewType() === 'file-explorer';
     const actions = [...record.view.containerEl.querySelectorAll('.nav-header .nav-action-button')];
-    const roles = record.view.getViewType() === 'file-explorer'
-      ? [['create', '.lucide-edit,.lucide-file-plus'], ['folder', '.lucide-folder-plus'], ['filter'], ['sort', '.lucide-sort-asc,.lucide-sort-desc'], ['collapse', '.lucide-chevrons-down-up,.lucide-chevrons-up-down']]
+    const isSpecialNative = button => button === record.view.autoRevealButtonEl
+      || button === record.view.followCursorButtonEl
+      || button === record.view.search?.buttonEl
+      || button === record.view.search?.searchButtonEl;
+    const roles = isFileExplorer
+      ? [['create', '.lucide-edit,.lucide-file-plus'], ['filter'], ['locate']]
       : [['filter'], ['collapse', '.lucide-chevrons-down-up,.lucide-chevrons-up-down']];
     const ordered = [];
+    const claimed = new Set();
     for (const [role, selector] of roles) {
       if (role === 'filter') { if (record.filterButton) ordered.push(record.filterButton); continue; }
+      if (role === 'locate') {
+        if (!record.locateButton) {
+          record.locateButton = plugin.button(record.tools, t('定位当前文件'), 'locate-fixed', event => {
+            event.stopPropagation?.();
+            if (!plugin.currentPanel(record) || !record.tools.contains(record.locateButton)) return;
+            revealCurrentFile(plugin, record.view);
+          });
+        }
+        ordered.push(record.locateButton);
+        continue;
+      }
       const previous = record.proxies.get(role);
-      const native = actions.find(button => button !== record.view.autoRevealButtonEl && button !== record.view.followCursorButtonEl && button.querySelector(selector));
+      const native = actions.find(button => !isSpecialNative(button) && button.querySelector(selector));
       if (previous && previous.native !== native) { previous.button.remove(); record.proxies.delete(role); }
       if (!native) continue;
+      claimed.add(native);
       let proxy = record.proxies.get(role);
       if (!proxy) {
         const button = plugin.button(record.tools, '', '', event => {
           // Do not let the initiating proxy click dismiss the native popup it opens.
           event.stopPropagation?.();
-          if (!plugin.currentPanel(record) || record.proxies.get(role)?.button !== button || !record.tools.contains(button) || !record.view.containerEl.querySelector('.nav-header')?.contains(native) || native.disabled || native.getAttribute('aria-disabled') === 'true') return;
-          const rect = button.getBoundingClientRect();
-          const click = new native.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, clientX: rect.left, clientY: rect.bottom });
-          // Native sort binds menu lifetime to currentTarget; the hidden source would close it after 500ms.
-          if (role === 'sort') Object.defineProperty(click, 'currentTarget', { value: button });
-          native.dispatchEvent(click);
-          plugin.schedule();
+          if (record.proxies.get(role)?.button !== button || !record.tools.contains(button)) return;
+          dispatchNativeAction(plugin, record, native, button, role === 'sort');
         });
         proxy = { native, button }; record.proxies.set(role, proxy); record[role + 'Button'] = button;
       }
@@ -183,6 +235,80 @@ const SidebarController = (() => {
       else if (proxy.button.getAttribute('aria-pressed') !== pressed) proxy.button.setAttribute('aria-pressed', pressed);
       proxy.button.disabled = !!native.disabled || native.getAttribute('aria-disabled') === 'true';
       ordered.push(proxy.button);
+    }
+
+    // Option B: consolidate secondary File Explorer organization actions + plugin extras into one cohesive menu.
+    if (isFileExplorer && typeof plugin.showActionMenu === 'function') {
+      const menuRoles = [
+        ['folder', '.lucide-folder-plus', false],
+        ['sort', '.lucide-sort-asc,.lucide-sort-desc', true],
+        ['collapse', '.lucide-chevrons-down-up,.lucide-chevrons-up-down', false]
+      ];
+      const menuActions = [];
+      for (const [role, selector, isSort] of menuRoles) {
+        const native = actions.find(button => !isSpecialNative(button) && !claimed.has(button) && button.querySelector(selector));
+        if (!native) continue;
+        claimed.add(native);
+        menuActions.push({ role, native, isSort });
+      }
+      const claimedLabels = new Set([...claimed].map(b => b.getAttribute('aria-label') || '').filter(Boolean));
+      const extras = actions.filter(button => {
+        if (claimed.has(button) || isSpecialNative(button)) return false;
+        const label = button.getAttribute('aria-label') || '';
+        return Boolean(label && !claimedLabels.has(label) && button.querySelector('svg'));
+      });
+      record.menuActions = menuActions;
+      record.extras = extras;
+      const hasAutoReveal = Boolean(record.view.autoRevealButtonEl);
+      const hasManage = typeof plugin.openSettings === 'function';
+      if (menuActions.length || extras.length || hasAutoReveal || hasManage) {
+        if (!record.moreButton) {
+          record.moreButton = plugin.button(record.tools, t('整理与更多'), 'more-horizontal', event => {
+            event.stopPropagation?.();
+            if (!plugin.currentPanel(record)) return;
+            plugin.showActionMenu(record.moreButton, (add, menu) => {
+              let hasPrimary = false;
+              const addNativeItem = (native, isSort) => {
+                if (!record.view.containerEl.querySelector('.nav-header')?.contains(native)) return;
+                if (native.disabled || native.getAttribute('aria-disabled') === 'true') return;
+                const itemLabel = native.getAttribute('aria-label') || native.title || t('操作');
+                const itemIcon = native.querySelector('svg')?.getAttribute('class')?.match(/lucide-([\w-]+)/)?.[1] || 'circle-dot';
+                const checked = native.getAttribute('aria-pressed') === 'true' ? true : undefined;
+                add(itemLabel, itemIcon, () => {
+                  dispatchNativeAction(plugin, record, native, record.moreButton, isSort);
+                }, checked);
+                hasPrimary = true;
+              };
+              for (const item of record.menuActions || []) addNativeItem(item.native, item.isSort);
+              for (const extra of record.extras || []) addNativeItem(extra, false);
+              const autoBtn = record.view.autoRevealButtonEl;
+              const autoConnected = Boolean(autoBtn && record.view.containerEl.querySelector('.nav-header')?.contains(autoBtn));
+              const canManage = typeof plugin.openSettings === 'function';
+              if (hasPrimary && (autoConnected || canManage)) menu?.addSeparator?.();
+              if (autoConnected) {
+                add(t('自动定位当前文件'), 'locate-fixed', () => {
+                  if (!record.view.containerEl.querySelector('.nav-header')?.contains(autoBtn)) return;
+                  autoBtn.click();
+                  plugin.schedule();
+                }, Boolean(record.view.autoRevealFile));
+              }
+              if (canManage) {
+                add(t('管理侧栏页签…'), 'sliders-horizontal', () => {
+                  plugin.openSettings('navigation');
+                });
+              }
+            }, record.host, () => plugin.currentPanel(record));
+          });
+          record.moreButton.classList.add('tp-panel-more');
+        }
+        ordered.push(record.moreButton);
+      } else if (record.moreButton) {
+        record.moreButton.remove();
+        record.moreButton = null;
+      }
+    } else if (record.moreButton) {
+      record.moreButton.remove();
+      record.moreButton = null;
     }
     // Native state refreshes must not detach the keyboard-focused button.
     ordered.forEach((button, index) => {
@@ -225,7 +351,6 @@ const SidebarController = (() => {
             record.clearButton?.setAttribute('aria-pressed', String(Boolean(view.confirmOpen)));
           };
           record.filterButton = plugin.button(record.tools, t('筛选最近文档'), 'list-filter', () => { if (plugin.currentPanel(record)) view.toggleFilter(); });
-          record.refreshButton = plugin.button(record.tools, t('刷新最近文档'), 'refresh-cw', () => { if (plugin.currentPanel(record)) view.refreshSnapshot?.(); });
           record.clearButton = plugin.button(record.tools, t('清空最近文档'), 'trash-2', () => { if (plugin.currentPanel(record)) view.toggleClearConfirm?.(); });
           view.onToolsChange = syncButtons;
           view.onFilterClose = () => { if (plugin.currentPanel(record)) record.filterButton?.focus(); };
@@ -299,12 +424,18 @@ const SidebarController = (() => {
   }
 
   function syncNavigationFades(plugin, fadeState) {
-    const current = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content:is([data-type="outline"],[data-type="niflheim-recent-documents"]) > .view-content, .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="file-explorer"] > .nav-files-container'));
+    const current = new Set(document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="outline"] > .view-content, .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="file-explorer"] > .nav-files-container'));
+    for (const host of document.querySelectorAll('.workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content[data-type="niflheim-recent-documents"]')) {
+      const target = host.querySelector(':scope > .view-content > .niflheim-recent-scroll') || host.querySelector(':scope > .view-content');
+      if (target) current.add(target);
+    }
     for (const [el, record] of plugin.outlines) if (!current.has(el)) { record.dispose(); plugin.outlines.delete(el); }
     for (const el of current) {
       if (!plugin.outlines.has(el)) {
-        let child = null;
+        let child = null, rafId = 0;
+        const win = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
         const update = () => {
+          rafId = 0;
           if (!el.isConnected) return;
           if (child !== el.firstElementChild) {
             if (child) observer.unobserve(child);
@@ -316,13 +447,21 @@ const SidebarController = (() => {
             if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
           }
         };
-        const observer = new ResizeObserver(update);
+        const scheduleUpdate = () => {
+          if (rafId) return;
+          if (typeof win?.requestAnimationFrame === 'function') rafId = win.requestAnimationFrame(update);
+          else update();
+        };
+        const observer = new ResizeObserver(scheduleUpdate);
         observer.observe(el);
-        const mutation = new MutationObserver(update);
-        mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+        const mutation = new MutationObserver(scheduleUpdate);
+        // Scope to direct child changes only; ResizeObserver tracks height changes without reflowing on every hover/virtual scroll style write.
+        mutation.observe(el, { childList: true });
         el.addEventListener('scroll', update, { passive: true });
         plugin.outlines.set(el, {
           update, dispose() {
+            if (rafId && typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(rafId);
+            rafId = 0;
             observer.disconnect(); mutation.disconnect(); el.removeEventListener('scroll', update);
             el.style.removeProperty('--tp-fade-top'); el.style.removeProperty('--tp-fade-bottom');
           }

@@ -257,11 +257,33 @@ test('Phase 2 focus upgrades: same-group navigation keeps focus, typewriter togg
   assert.equal(c.typewriter,false);
   assert.equal(f.document.body.classList.contains('tp-focus-typewriter'),false);
   // Focus default settings auto-enable paragraph focus and typewriter on enter.
-  f.plugin.settings = {focusDefaultParagraph: true, focusDefaultTypewriter: true};
+  f.plugin.settings = {focusDefaultParagraph: true, focusDefaultTypewriter: true, focusShowTitle: true, focusWordCount: true};
   f.workspace.activeLeaf = f.leaf;
   assert.equal(c.enter(),true);
   assert.equal(c.paragraph,true);
   assert.equal(c.typewriter,true);
+  assert.equal(f.document.body.classList.contains('tp-focus-show-title'),true);
+  assert.ok(f.document.querySelector('.tp-focus-wordcount'));
+  // Pressing F6 twice toggles focus into controls and back to the note.
+  const target = f.document.createElement('button');
+  f.leaf.containerEl.append(target);
+  target.focus();
+  f.document.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F6',bubbles:true,cancelable:true}));
+  assert.ok(f.document.querySelector('.tp-focus-controls').contains(f.document.activeElement));
+  f.document.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'F6',bubbles:true,cancelable:true}));
+  assert.equal(f.document.activeElement,target);
   c.exit();
+  assert.equal(f.document.querySelector('.tp-focus-wordcount'),null);
+  assert.equal(f.document.body.classList.contains('tp-focus-show-title'),false);
+  // Entering focus mode while a sidebar leaf is active falls back to the visible Markdown leaf.
+  f.workspace.activeLeaf = f.diff;
+  assert.equal(c.enter(),true);
+  assert.equal(f.workspace.activeLeaf,f.leaf);
+  c.exit();
+  // When no Markdown leaf is eligible, enter() notifies and returns false.
+  f.leaf.view.getViewType = () => 'canvas';
+  const beforeNotices = f.notices.length;
+  assert.equal(c.enter(),false);
+  assert.equal(f.notices.length, beforeNotices + 1);
   c.destroy();f.dom.window.close();
 });

@@ -84,6 +84,27 @@ test('最近列表打开已有标签而不重复创建，新文档走原生打�
  f.files.delete('A/note.md');await f.c.open('A/note.md');assert.equal(f.c.paths.includes('A/note.md'),false);
  f.plugin.stopped=true;f.workspace.opened=null;await f.c.open('B/note.md');assert.equal(f.workspace.opened,null);
 });
+test('最近文档点击不被侧栏辅助视图或非正文视图劫持，无标签组时回退打开并聚焦',async()=>{
+ const f=fixture(['A/note.md','B/note.md']);f.c.start();await f.c.pending;
+ const leftSplit={id:'left'},rightSplit={id:'right'},rootSplit={id:'root'};
+ f.workspace.leftSplit=leftSplit;f.workspace.rightSplit=rightSplit;f.workspace.rootSplit=rootSplit;
+ const sidebarOutgoing={getRoot:()=>rightSplit,getViewState:()=>({type:'outgoing-link',state:{file:'A/note.md'}})};
+ const sidebarOutline={getRoot:()=>rightSplit,getViewState:()=>({type:'outline',state:{file:'A/note.md'}})};
+ const sidebarProps={getRoot:()=>rightSplit,getViewState:()=>({type:'file-properties',state:{file:'A/note.md'}})};
+ const rootDiff={getRoot:()=>rootSplit,getViewState:()=>({type:'better-md-diff-view',state:{file:'A/note.md'}})};
+ f.leaves.push(sidebarOutgoing,sidebarOutline,sidebarProps,rootDiff);
+ await f.c.open('A/note.md');
+ assert.equal(f.workspace.opened?.path,'A/note.md','不得把出链/大纲/属性/差异视图当作正文标签');
+ assert.equal(f.workspace.openMode,'tab');
+ assert.notEqual(f.workspace.activeLeaf,sidebarOutgoing);
+ // If rootSplit has no tab group yet, workspace.getLeaf('tab') throws; fall back to getLeaf(false).
+ const origGetLeaf=f.workspace.getLeaf;
+ f.workspace.opened=null;f.workspace.openMode=null;
+ f.workspace.getLeaf=mode=>{if(mode==='tab')throw new Error('No tab group found.');return origGetLeaf.call(f.workspace,mode);};
+ await f.c.open('B/note.md');
+ assert.equal(f.workspace.opened?.path,'B/note.md');
+ assert.equal(f.workspace.openMode,false);
+});
 function runtime(overrides={}){
  const vm=require('node:vm'),context={module:{exports:{}},ThemeSettingsModel:require('../src/settings-model.js'),ToolbarModel:require('../src/toolbar-model.js'),RecentDocuments:model(),createPersonalSettings:()=>class{},require:()=>({Plugin:class{},PluginSettingTab:class{}})};
  Object.assign(context,overrides);
@@ -303,4 +324,33 @@ test('最近访问去重置顶，只保留20篇存在的Markdown文档',()=>{
  assert.equal(entries[0],'10.md');assert.equal(entries.length,20);assert.equal(new Set(entries).size,20);
  assert.deepEqual(m.visit(entries,'missing.md',resolve),entries);
  assert.deepEqual(m.normalize([null,3,'24.md','24.md','image.png','folder','missing.md'],resolve),['24.md']);
+});
+test('最近文档支持固定顶栏、单项移除、Delete 移除、可配置上限及非笔记文件开关',async()=>{
+ const f=fixture(['A/note.md','B/note.md','current.md']);
+ f.files.set('board.canvas',{path:'board.canvas',extension:'canvas',basename:'board'});
+ f.plugin.settings={recentLimit:15,recentIncludeMedia:true};
+ f.c.start();await f.c.pending;
+ f.c.record(f.files.get('board.canvas'));await f.c.pending;
+ assert.equal(f.c.paths[0],'board.canvas');
+ const leaf=await f.c.ensureView(false),view=leaf.view;
+ assert.ok(view.topArea.contains(view.filterWrap),'筛选框应固定在顶部容器，不随居中滚动区域跳动');
+ assert.ok(view.scrollArea.contains(view.list));
+ const removeBtn=view.list.querySelector('.niflheim-recent-remove');
+ assert.ok(removeBtn);
+ removeBtn.click();await f.c.pending;
+ assert.equal(f.c.paths.includes('board.canvas'),false);
+ const firstBtn=view.list.querySelector('button[data-path]');
+ const firstPath=firstBtn.dataset.path;
+ firstBtn.focus();
+ firstBtn.dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Delete',bubbles:true,cancelable:true}));
+ await f.c.pending;
+ assert.equal(f.c.paths.includes(firstPath),false);
+ // Middle click opens the entry in a new tab even if it is already open.
+ const nextBtn=view.list.querySelector('button[data-path]');
+ f.workspace.opened=null;f.workspace.openMode=null;
+ nextBtn.dispatchEvent(new f.dom.window.MouseEvent('auxclick',{button:1,bubbles:true,cancelable:true}));
+ await Promise.resolve();
+ assert.equal(f.workspace.openMode,'tab');
+ assert.equal(f.workspace.opened?.path,nextBtn.dataset.path);
+ f.dom.window.close();
 });

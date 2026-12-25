@@ -52,37 +52,64 @@ test('D2 matches streamlined topbar: focus icon, labelled settings and sidebar t
 function panelFixture(type='file-explorer') {
   const f=fixture(), {p,document}=f, host=new Element(), tab=new Element(), title=new Element(), container=new Element(), nav=new Element(), create=new Element('button'), svg=new Element('svg'), input=new Element('input');
   host.side='left';tab.className='workspace-tab-header is-active';tab.dataset.type=type;title.className='workspace-tab-header-inner-title';title.textContent=type==='outline'?'大纲':'文件';tab.append(title);host.append(tab);nav.className='nav-header';create.className='nav-action-button';create.setAttribute('aria-label','新建笔记');svg.className='lucide-edit';create.append(svg);nav.append(create);container.append(nav,input);
-  const view={containerEl:container,getViewType:()=>type,search:{searchComponent:{inputEl:input},show(){}}};
+  const searchBtn=new Element('button'), searchSvg=new Element('svg');
+  searchBtn.className='nav-action-button';searchBtn.setAttribute('aria-label','筛选');searchSvg.className='lucide-search';searchBtn.append(searchSvg);nav.append(searchBtn);
+  const view={containerEl:container,getViewType:()=>type,search:{buttonEl:searchBtn,searchComponent:{inputEl:input},show(){}}};
   p.app.workspace.getLeavesOfType=()=>[{tabHeaderEl:tab,view}];document.querySelectorAll=()=>[host];p.syncSidebarHeaders();
-  const natives={create};
+  const natives={create,search:searchBtn};
   for(const [role,icon,label] of [['folder','folder-plus','新建文件夹'],['sort','sort-asc','排序'],['collapse','chevrons-down-up','全部折叠']]){
     if(type==='outline'&&role!=='collapse')continue;
     const button=new Element('button'),glyph=new Element('svg');button.className='nav-action-button';button.setAttribute('aria-label',label);glyph.className='lucide-'+icon;button.append(glyph);nav.append(button);natives[role]=button;
   }
   return {...f,host,view,create,input,natives};
 }
-test('native sort menu lifetime is anchored to the visible proxy, not the hidden native button',()=>{
+function captureMenu(p){
+  const items=[];let separators=0;
+  p.showActionMenu=(anchor,populate)=>{
+    items.length=0;separators=0;
+    populate((title,icon,action,checked)=>items.push({title,icon,action,checked}),{addSeparator(){separators++;}});
+  };
+  return {items,separators:()=>separators};
+}
+test('native sort menu lifetime is anchored to the visible more button, not the hidden native button',()=>{
   const {p,host,natives}=panelFixture();let menuParent,folderCurrentTarget;
   natives.sort.addEventListener('click',event=>{menuParent=event.currentTarget;});
   natives.folder.addEventListener('click',event=>{folderCurrentTarget=Object.hasOwn(event,'currentTarget');});
-  p.syncPanelTools();const record=p.panelTools.get(host);record.sortButton.click();
-  assert.equal(menuParent,record.sortButton);
-  record.folderButton.click();assert.equal(folderCurrentTarget,false);
+  const menu=captureMenu(p);
+  p.syncPanelTools();const record=p.panelTools.get(host);
+  record.moreButton.click();
+  menu.items.find(i=>i.title==='排序').action();
+  assert.equal(menuParent,record.moreButton);
+  menu.items.find(i=>i.title==='新建文件夹').action();
+  assert.equal(folderCurrentTarget,false);
 });
-test('flat file tools preserve exact native order and dispatch sort at the visible proxy',()=>{
-  const {p,host,natives}=panelFixture();let event;
-  natives.sort.addEventListener('click',e=>event=e);p.syncPanelTools();const record=p.panelTools.get(host);
-  assert.deepEqual(record.tools.children.map(b=>b.getAttribute('aria-label')),['新建笔记','新建文件夹','筛选文件列表','排序','全部折叠']);
-  assert.equal(record.menuButton,undefined);record.tools.children[3].getBoundingClientRect=()=>({left:123,bottom:456});record.tools.children[3].click();
+test('Option B file tools expose 4 high-frequency buttons, deduplicate native search button, and anchor sort at more button',()=>{
+  const {p,host,view,natives}=panelFixture();let event,revealed=0;
+  view.revealActiveFile=()=>{revealed++;};
+  natives.sort.addEventListener('click',e=>event=e);
+  const menu=captureMenu(p);
+  p.syncPanelTools();const record=p.panelTools.get(host);
+  assert.deepEqual(record.tools.children.map(b=>b.getAttribute('aria-label')),['新建笔记','筛选文件列表','定位当前文件','整理与更多']);
+  assert.equal(record.menuButton,undefined);
+  record.locateButton.click();assert.equal(revealed,1);
+  record.moreButton.getBoundingClientRect=()=>({left:123,bottom:456});
+  record.moreButton.click();
+  assert.deepEqual(menu.items.map(i=>i.title),['新建文件夹','排序','全部折叠','管理侧栏页签…']);
+  assert.equal(menu.separators(),1);
+  assert.equal(menu.items.some(i=>i.title==='筛选'),false,'native Obsidian 1.15 search.buttonEl must never duplicate filter');
+  menu.items.find(i=>i.title==='排序').action();
   assert.equal(event.clientX,123);assert.equal(event.clientY,456);assert.equal(event.bubbles,true);
+  let openedPage=null;p.openSettings=page=>{openedPage=page;};
+  menu.items.find(i=>i.title==='管理侧栏页签…').action();
+  assert.equal(openedPage,'navigation');
 });
-test('D2 file header keeps native tabs with five flat tools and no hidden picker; Escape returns locally',()=>{
+test('D2 file header keeps native tabs with 4 Option B tools and no hidden picker; Escape returns locally',()=>{
   const {p,host,view,create,input}=panelFixture();let created=0;create.addEventListener('click',()=>created++);p.syncPanelTools();
   const record=p.panelTools.get(host);
   assert.equal(host.classList.contains('tp-pane-header'),true);
   assert.equal(host.querySelector('.tp-pane-picker'),null);
   assert.equal(p.openViews,undefined);
-  assert.ok(record.tools);assert.equal(record.tools.children.length,5);record.createButton.click();assert.equal(created,1);
+  assert.ok(record.tools);assert.equal(record.tools.children.length,4);record.createButton.click();assert.equal(created,1);
   record.filterButton.click();assert.equal(record.open,true);assert.equal(input.focused,true);
   const escape=()=>input.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});
   input.value='条件';escape();assert.equal(input.value,'');assert.equal(record.open,true);escape();assert.equal(record.open,false);assert.equal(record.filterButton.focused,true);
@@ -97,6 +124,19 @@ test('outline has filter and collapse without changing native follow state',()=>
   assert.ok(!record.tools.children.some(b=>b.getAttribute('aria-label').includes('自动滚动至当前章节')));assert.equal(clicks,0);assert.equal(native.classList.contains('is-active'),true);
   p.toggleFileFilter(record);input.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(record.filterButton.focused,true);
   record.dispose();assert.equal(record.tools.isConnected,false);
+});
+test('recent documents header omits redundant refresh button and keeps filter and clear only',()=>{
+  const {p,document}=fixture(), host=new Element(), tab=new Element();
+  host.side='left';tab.className='workspace-tab-header is-active';tab.dataset.type='niflheim-recent-documents';host.append(tab);
+  const calls=[];
+  const view={getViewType:()=>'niflheim-recent-documents',toggleFilter:()=>calls.push('filter'),toggleClearConfirm:()=>calls.push('clear'),refreshSnapshot:()=>calls.push('refresh')};
+  p.app.workspace.getLeavesOfType=()=>[{tabHeaderEl:tab,view}];document.querySelectorAll=()=>[host];
+  p.syncSidebarHeaders();p.syncPanelTools();
+  const record=p.panelTools.get(host);
+  assert.deepEqual(record.tools.children.map(b=>b.getAttribute('aria-label')),['筛选最近文档','清空最近文档']);
+  assert.equal(record.refreshButton,undefined);
+  record.filterButton.click();record.clearButton.click();
+  assert.deepEqual(calls,['filter','clear']);
 });
 test('non-compact views dispose previous flat tools, keep native controls intact and add no redundant ellipsis menu',()=>{
   const {p,host,create}=panelFixture();p.syncPanelTools();const old=p.panelTools.get(host);p.syncPanelTools();assert.equal(p.panelTools.get(host),old);assert.equal(host.querySelectorAll('.tp-panel-tools').length,1);
@@ -120,17 +160,19 @@ test('sidebar header class is attached and cleanly removed on host detach',()=>{
   assert.equal(host.classList.contains('tp-pane-header'),false);
   assert.equal(p.sidebarHosts.size,0);
 });
-test('file auto reveal is absent from flat tools while all native actions remain untouched',()=>{
+test('file auto reveal stays out of flat tools and is toggleable with checked state inside the organize menu',()=>{
   const {p,host,view}=panelFixture();
-  for(const label of ['自动显示当前文件','排序','折叠全部']){
-    const button=new Element('button');button.className='nav-action-button';button.setAttribute('aria-label',label);
-    view.containerEl.querySelector('.nav-header').append(button);
-    if(label==='自动显示当前文件')view.autoRevealButtonEl=button;
-  }
-  view.autoRevealFile=true;p.syncPanelTools();const record=p.panelTools.get(host),items=record.tools.children.map(b=>b.getAttribute('aria-label'));
-  assert.ok(!items.some(t=>t.includes('自动显示当前文件')));
-  for(const label of ['新建笔记','新建文件夹','排序','全部折叠'])assert.ok(items.includes(label));
-  assert.equal(view.autoRevealFile,true);
+  const autoBtn=new Element('button');autoBtn.className='nav-action-button';autoBtn.setAttribute('aria-label','自动显示当前文件');
+  view.containerEl.querySelector('.nav-header').append(autoBtn);
+  view.autoRevealButtonEl=autoBtn;view.autoRevealFile=true;
+  let toggled=0;autoBtn.addEventListener('click',()=>{toggled++;view.autoRevealFile=!view.autoRevealFile;});
+  const menu=captureMenu(p);
+  p.syncPanelTools();const record=p.panelTools.get(host),items=record.tools.children.map(b=>b.getAttribute('aria-label'));
+  assert.ok(!items.some(t=>t.includes('自动显示当前文件')||t.includes('自动定位当前文件')));
+  record.moreButton.click();
+  const autoItem=menu.items.find(i=>i.title==='自动定位当前文件');
+  assert.ok(autoItem);assert.equal(autoItem.checked,true);
+  autoItem.action();assert.equal(toggled,1);assert.equal(view.autoRevealFile,false);
 });
 test('flat proxies mirror dynamic native labels/icons without observing their own writes',()=>{
   const {p,host,view,natives,observers}=panelFixture('outline');p.syncPanelTools();const record=p.panelTools.get(host),header=view.containerEl.querySelector('.nav-header'),observer=observers.find(o=>o.el===header),button=record.collapseButton;
@@ -143,23 +185,23 @@ test('flat proxies mirror dynamic native labels/icons without observing their ow
   observer.fn();assert.equal(record.collapseButton,button);assert.equal(record.tools.children.length,2);
   record.dispose();assert.equal(observer.disconnected,true);observer.fn();assert.equal(record.tools.isConnected,false);
 });
-test('flat sort stops proxy bubbling before opening the native menu',()=>{
-  const {p,host,natives}=panelFixture();p.syncPanelTools();let stopped=false,clicks=0;
-  natives.sort.addEventListener('click',()=>{assert.equal(stopped,true);clicks++;});
-  p.panelTools.get(host).sortButton.dispatchEvent({type:'click',stopPropagation(){stopped=true;}});
-  assert.equal(clicks,1);
+test('organize menu button stops bubbling before opening the menu',()=>{
+  const {p,host}=panelFixture();const menu=captureMenu(p);p.syncPanelTools();let stopped=false;
+  p.panelTools.get(host).moreButton.dispatchEvent({type:'click',stopPropagation(){stopped=true;}});
+  assert.equal(stopped,true);assert.ok(menu.items.length>=3);
 });
 test('flat callbacks fail closed for replaced buttons, records, hidden sidebars and stale filter input',()=>{
-  const {p,host,view,natives,input,observers}=panelFixture();p.syncPanelTools();const record=p.panelTools.get(host),old=record.sortButton;let clicks=0;
-  natives.sort.addEventListener('click',()=>clicks++);
-  p.app.workspace.leftSplit.collapsed=true;old.click();record.filterButton.click();assert.equal(clicks,0);assert.equal(record.open,false);
-  p.app.workspace.leftSplit.collapsed=false;p.panelTools.set(host,{view});old.click();record.filterButton.click();assert.equal(clicks,0);assert.equal(record.open,false);p.panelTools.set(host,record);
-  const replacement=new Element('button'),svg=new Element('svg');replacement.className='nav-action-button';replacement.setAttribute('aria-label','Sort files');svg.className='lucide-sort-asc';replacement.append(svg);replacement.addEventListener('click',()=>clicks++);
-  const header=view.containerEl.querySelector('.nav-header');natives.sort.remove();header.append(replacement);old.click();assert.equal(clicks,0);
-  observers.find(o=>o.el===header).fn();old.click();assert.equal(clicks,0);record.sortButton.click();assert.equal(clicks,1);
+  const {p,host,view,natives,input,observers}=panelFixture();const menu=captureMenu(p);p.syncPanelTools();const record=p.panelTools.get(host),oldCreate=record.createButton;let clicks=0,sortClicks=0;
+  natives.create.addEventListener('click',()=>clicks++);
+  natives.sort.addEventListener('click',()=>sortClicks++);
+  p.app.workspace.leftSplit.collapsed=true;oldCreate.click();record.filterButton.click();assert.equal(clicks,0);assert.equal(record.open,false);
+  p.app.workspace.leftSplit.collapsed=false;p.panelTools.set(host,{view});oldCreate.click();record.filterButton.click();assert.equal(clicks,0);assert.equal(record.open,false);p.panelTools.set(host,record);
+  const replacement=new Element('button'),svg=new Element('svg');replacement.className='nav-action-button';replacement.setAttribute('aria-label','Sort files');svg.className='lucide-sort-asc';replacement.append(svg);replacement.addEventListener('click',()=>sortClicks++);
+  const header=view.containerEl.querySelector('.nav-header');natives.sort.remove();header.append(replacement);
+  observers.find(o=>o.el===header).fn();record.moreButton.click();menu.items.find(i=>i.title==='Sort files').action();assert.equal(sortClicks,1);
   view.search.searchComponent.inputEl=new Element('input');record.filterButton.click();assert.equal(record.open,false);
   input.value='keep';input.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(input.value,'keep');
-  record.dispose();record.sortButton.click();assert.equal(clicks,1);
+  record.dispose();record.createButton.click();assert.equal(clicks,0);
 });
 test('native refresh keeps focused proxy nodes in place and uses the host document',()=>{
   const {p,host,view,observers}=panelFixture();const detachedDocument={...host.ownerDocument,createElement(tag){const el=new Element(tag);el.ownerDocument=this;return el;}};host.ownerDocument=detachedDocument;
@@ -169,14 +211,25 @@ test('native refresh keeps focused proxy nodes in place and uses the host docume
   if(record.tools.insertBefore){const insert=record.tools.insertBefore.bind(record.tools);record.tools.insertBefore=(...args)=>{moves++;return insert(...args);};}
   const observer=observers.find(o=>o.el===view.containerEl.querySelector('.nav-header'));observer.fn();p.syncPanelTools();assert.equal(moves,0);
 });
-test('all flat native actions use one coordinate-bearing click and do not rewrite native labels',()=>{
+test('all flat and menu native actions use one coordinate-bearing click and do not rewrite native labels',()=>{
   for(const type of ['file-explorer','outline']){
     const {p,host,view,natives}=panelFixture(type),header=view.containerEl.querySelector('.nav-header'),before=header.children.map(b=>b.getAttribute('aria-label'));
+    const menu=captureMenu(p);
     p.syncPanelTools();const record=p.panelTools.get(host);
-    for(const role of type==='outline'?['collapse']:['create','folder','sort','collapse']){
-      const native=natives[role],button=record[role+'Button'],events=[];native.addEventListener('click',e=>events.push(e));button.getBoundingClientRect=()=>({left:72,bottom:84});button.click();
+    if(type==='outline'){
+      const native=natives.collapse,button=record.collapseButton,events=[];native.addEventListener('click',e=>events.push(e));button.getBoundingClientRect=()=>({left:72,bottom:84});button.click();
       assert.equal(events.length,1);assert.equal(events[0].clientX,72);assert.equal(events[0].clientY,84);
       native.setAttribute('aria-disabled','true');button.click();assert.equal(events.length,1);native.removeAttribute('aria-disabled');
+    } else {
+      const native=natives.create,button=record.createButton,events=[];native.addEventListener('click',e=>events.push(e));button.getBoundingClientRect=()=>({left:72,bottom:84});button.click();
+      assert.equal(events.length,1);assert.equal(events[0].clientX,72);assert.equal(events[0].clientY,84);
+      record.moreButton.getBoundingClientRect=()=>({left:88,bottom:96});
+      for(const [role,title] of [['folder','新建文件夹'],['sort','排序'],['collapse','全部折叠']]){
+        const n=natives[role],ev=[];n.addEventListener('click',e=>ev.push(e));
+        record.moreButton.click();menu.items.find(i=>i.title===title).action();
+        assert.equal(ev.length,1);assert.equal(ev[0].clientX,88);assert.equal(ev[0].clientY,96);
+        n.setAttribute('aria-disabled','true');record.moreButton.click();assert.equal(menu.items.some(i=>i.title===title),false);n.removeAttribute('aria-disabled');
+      }
     }
     assert.deepEqual(header.children.map(b=>b.getAttribute('aria-label')),before);
   }
@@ -203,5 +256,29 @@ test('frameless insets and optional topbar pins expand header safely without lea
   p.settings.topbarPins=false;
   assert.equal(p.syncTopbarPins(),0);
   assert.equal(p.topbarPins,null);
+});
+test('file-explorer organize menu preserves extra plugin/native icon buttons without duplicating native search',()=>{
+  const {p,host,view}=panelFixture('file-explorer');
+  const nav=view.containerEl.querySelector('.nav-header');
+  const pluginBtn=new Element('button'),svg=new Element('svg');
+  pluginBtn.className='nav-action-button';
+  pluginBtn.setAttribute('aria-label','新建 Base');
+  svg.className='lucide-table';
+  pluginBtn.append(svg);
+  let extraClicks=0;
+  pluginBtn.addEventListener('click',()=>extraClicks++);
+  nav.append(pluginBtn);
+  const menu=captureMenu(p);
+  p.syncPanelTools();
+  const record=p.panelTools.get(host);
+  assert.ok(record.moreButton);
+  assert.equal(record.tools.children.length,4);
+  record.moreButton.click();
+  const baseItem=menu.items.find(i=>i.title==='新建 Base');
+  assert.ok(baseItem);
+  assert.equal(baseItem.icon,'table');
+  assert.equal(menu.items.some(i=>i.title==='筛选'),false);
+  baseItem.action();
+  assert.equal(extraClicks,1);
 });
 module.exports={fixture,Element};

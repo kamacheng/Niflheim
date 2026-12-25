@@ -28,14 +28,14 @@ test('new vaults start in graphite white and night slate dark palette',()=>{
     const initial=model.initialSettings(data);
     assert.equal(model.colorPaletteId(initial),'graphite-white');
     assert.equal(model.darkPaletteId(initial),'night-slate');
-    assert.equal(initial.lightBackground,'#f6f6f4');
-    assert.equal(initial.lightText,'#303233');
-    assert.equal(initial.lightHeading1,'#39454b');
-    assert.equal(initial.darkBackground,'#1c1e20');
-    assert.equal(initial.darkText,'#d8dcdf');
-    assert.equal(initial.darkSurface,'#24282b');
-    assert.equal(initial.darkBorder,'#33393e');
-    assert.equal(initial.darkHeading1,'#cad6df');
+    assert.equal(initial.lightBackground,'#f7f7f5');
+    assert.equal(initial.lightText,'#2b2d2f');
+    assert.equal(initial.lightHeading1,'#26323a');
+    assert.equal(initial.darkBackground,'#1a1c1e');
+    assert.equal(initial.darkText,'#dadde0');
+    assert.equal(initial.darkSurface,'#222529');
+    assert.equal(initial.darkBorder,'#31363c');
+    assert.equal(initial.darkHeading1,'#e6edf3');
     assert.equal(Object.hasOwn(initial,'collapseRibbon'),false);
     assert.equal(Object.hasOwn(initial,'alwaysClose'),false);
   }
@@ -46,7 +46,7 @@ test('existing vaults keep explicit base colors, prior palettes, custom values a
   assert.equal(model.initialSettings(older).tabWidth,282);
   assert.equal(Object.hasOwn(model.initialSettings(older),'collapseRibbon'),false);
   assert.equal(Object.hasOwn(model.initialSettings(older),'alwaysClose'),false);
-  const custom={...model.applyColorPalette({},'rose-ash'),darkHeading2:'#543210',headingSize4:2,tabWidth:252};
+  const custom={...model.applyColorPalette({},'graphite-white'),lightBackground:'#faf3f3',darkHeading2:'#543210',headingSize4:2,tabWidth:252};
   assert.deepEqual(model.initialSettings(custom),custom);
   assert.equal(model.initialSettings({lightText:'#123456'}).lightText,'#123456');
   assert.equal(model.colorPaletteId(model.resetColorPalette(custom)),'graphite-white');

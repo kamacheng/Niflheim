@@ -5,25 +5,37 @@ const RecentDocuments = (() => {
   const t = (key, values) => (typeof NiflheimI18n !== 'undefined'
     ? NiflheimI18n.t(key, values)
     : String(key).replace(/\{(\w+)\}/g, (m, k) => (values && values[k] !== undefined ? String(values[k]) : m)));
-  function normalize(entries, resolve) {
+  const EXTRA_EXTENSIONS = new Set(['md', 'canvas', 'pdf', 'base']);
+  const FILE_VIEW_TYPES = { md: 'markdown', canvas: 'canvas', pdf: 'pdf', base: 'bases' };
+  function isAllowedFile(file, includeMedia = false) {
+    const ext = file?.extension?.toLowerCase();
+    if (!ext) return false;
+    return includeMedia ? EXTRA_EXTENSIONS.has(ext) : ext === 'md';
+  }
+  function normalize(entries, resolve, limit = 20, includeMedia = false) {
+    const max = Number.isFinite(limit) ? Math.min(50, Math.max(10, Math.round(limit))) : 20;
     const result = [];
     for (const path of Array.isArray(entries) ? entries : []) {
       if (typeof path !== 'string' || result.includes(path)) continue;
-      if (resolve(path)?.extension?.toLowerCase() !== 'md') continue;
+      if (!isAllowedFile(resolve(path), includeMedia)) continue;
       result.push(path);
-      if (result.length === 20) break;
+      if (result.length === max) break;
     }
     return result;
   }
-  function visit(entries, path, resolve) {
-    return normalize([path, ...entries], resolve);
+  function visit(entries, path, resolve, limit = 20, includeMedia = false) {
+    return normalize([path, ...entries], resolve, limit, includeMedia);
   }
   function belongs(path, parent) { return path === parent || path.startsWith(parent + '/'); }
-  function rename(entries, oldPath, newPath, resolve) {
-    return normalize(entries.map(path => belongs(path, oldPath) ? newPath + path.slice(oldPath.length) : path), resolve);
+  function rename(entries, oldPath, newPath, resolve, limit = 20, includeMedia = false) {
+    return normalize(entries.map(path => belongs(path, oldPath) ? newPath + path.slice(oldPath.length) : path), resolve, limit, includeMedia);
   }
-  function remove(entries, path, resolve) {
-    return normalize(entries.filter(entry => !belongs(entry, path)), resolve);
+  function remove(entries, path, resolve, limit = 20, includeMedia = false) {
+    return normalize(entries.filter(entry => !belongs(entry, path)), resolve, limit, includeMedia);
+  }
+  function calendarDayKey(now = Date.now()) {
+    const d = new Date(now);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   }
   function formatTime(value, now = Date.now()) {
     if (typeof NiflheimI18n !== 'undefined') return NiflheimI18n.formatRecentTime(value, now);
@@ -100,10 +112,12 @@ const RecentDocuments = (() => {
     }
     return {...snapshot, write: store.write};
   }
-  function create(plugin, {ItemView, Notice, now = Date.now}, history) {
+  function create(plugin, {ItemView, Notice, Menu, setIcon, now = Date.now}, history) {
     const {recentDocuments: saved, recentDocumentTimes: savedTimes} = history;
     const {workspace, vault} = plugin.app;
     const resolve = path => vault.getAbstractFileByPath(path);
+    const maxEntries = () => Number.isFinite(plugin.settings?.recentLimit) ? Math.min(50, Math.max(10, Math.round(plugin.settings.recentLimit))) : 20;
+    const includeMedia = () => Boolean(plugin.settings?.recentIncludeMedia);
     let started = false, dirty = false, destroyed = false;
     const views = new Set();
     const controller = {
@@ -140,16 +154,35 @@ const RecentDocuments = (() => {
         this.update([], true, {});
         for (const view of views) view.refreshSnapshot();
       },
+      removeEntry(path) {
+        if (plugin.stopped || destroyed || typeof path !== 'string') return;
+        const next = this.paths.filter(entry => entry !== path);
+        const nextTimes = { ...this.times };
+        delete nextTimes[path];
+        this.update(next, true, nextTimes);
+        for (const view of views) {
+          view.paths = view.paths.filter(entry => entry !== path);
+          delete view.times[path];
+          view.render();
+          view.onToolsChange?.();
+        }
+      },
+      syncOptions() {
+        if (!started || plugin.stopped || destroyed) return;
+        this.update(normalize(this.paths, resolve, maxEntries(), includeMedia()), false, this.times);
+        for (const view of views) view.refreshSnapshot();
+      },
       record(file) {
         if (plugin.stopped) return;
-        if (!file || resolve(file.path)?.extension?.toLowerCase() !== 'md') {
+        const media = includeMedia();
+        if (!file || !isAllowedFile(resolve(file.path), media)) {
           const active = workspace.getActiveFile();
-          this.activePath = active && resolve(active.path)?.extension?.toLowerCase() === 'md' ? active.path : null;
+          this.activePath = active && isAllowedFile(resolve(active.path), media) ? active.path : null;
           this.refresh();
           return;
         }
         this.activePath = file.path;
-        this.update(visit(this.paths, file.path, resolve), false, {...this.times, [file.path]: now()});
+        this.update(visit(this.paths, file.path, resolve, maxEntries(), media), false, {...this.times, [file.path]: now()});
       },
       async ensureView(reveal = false) {
         if (plugin.stopped) return null;
@@ -183,27 +216,70 @@ const RecentDocuments = (() => {
       prune(path) {
         if (plugin.stopped) return;
         if (this.activePath && belongs(this.activePath, path)) this.activePath = null;
-        this.update(remove(this.paths, path, resolve));
+        const limit = maxEntries(), media = includeMedia();
+        this.update(remove(this.paths, path, resolve, limit, media));
         for (const view of views) {
-          view.paths = remove(view.paths, path, resolve);
+          view.paths = remove(view.paths, path, resolve, limit, media);
           view.times = normalizeTimes(view.paths, view.times);
           view.render();
         }
       },
-      async open(path, newTab = false) {
+      async open(path, mode = false) {
         if (plugin.stopped) return;
         const file = resolve(path);
-        if (file?.extension?.toLowerCase() !== 'md') { this.prune(path); return; }
+        if (!isAllowedFile(file, includeMedia())) { this.prune(path); return; }
+        const revealAndFocus = async leaf => {
+          if (!leaf || plugin.stopped) return;
+          if (typeof workspace.revealLeaf === 'function') await workspace.revealLeaf(leaf);
+          if (!plugin.stopped && typeof workspace.setActiveLeaf === 'function') workspace.setActiveLeaf(leaf, { focus: true });
+        };
+        if (mode === 'split') {
+          const splitLeaf = workspace.getLeaf('split', 'vertical');
+          await splitLeaf.openFile(file, { active: true });
+          await revealAndFocus(splitLeaf);
+          return;
+        }
+        const newTab = Boolean(mode);
+        const ext = file.extension?.toLowerCase() || '';
+        const expectedType = plugin.app?.viewRegistry?.getTypeByExtension?.(file.extension) || FILE_VIEW_TYPES[ext];
+        const isSidebarLeaf = leaf => {
+          if (typeof workspace.isInSidebar === 'function') return Boolean(workspace.isInSidebar(leaf));
+          const root = leaf?.getRoot?.();
+          return Boolean(root && (root === workspace.leftSplit || root === workspace.rightSplit));
+        };
+        const isDocumentLeaf = leaf => {
+          if (!leaf || isSidebarLeaf(leaf)) return false;
+          const state = leaf.getViewState?.();
+          if (!state || state.state?.file !== path) return false;
+          if (expectedType && state.type === expectedType) return true;
+          if (ext === 'md' && state.type === 'markdown') return true;
+          return Boolean(leaf.view?.navigation && leaf.view?.file?.path === path);
+        };
         let existing;
         workspace.iterateAllLeaves(leaf => {
-          const state = leaf.getViewState();
-          if (!existing && state.type === 'markdown' && state.state?.file === path) existing = leaf;
+          if (!existing && isDocumentLeaf(leaf)) existing = leaf;
         });
         if (existing && !newTab) {
-          await workspace.revealLeaf(existing);
-          if (!plugin.stopped) workspace.setActiveLeaf(existing, {focus: true});
+          await revealAndFocus(existing);
         } else {
-          await workspace.getLeaf('tab').openFile(file, {active: true});
+          let target = null;
+          try { target = workspace.getLeaf('tab'); }
+          catch { target = null; }
+          if (!target) target = workspace.getLeaf(false);
+          await target.openFile(file, { active: true });
+          await revealAndFocus(target);
+        }
+      },
+      revealInExplorer(path) {
+        if (plugin.stopped) return;
+        const file = resolve(path);
+        if (!file) { this.prune(path); return; }
+        const explorer = workspace.getLeavesOfType('file-explorer')[0];
+        if (explorer?.view?.revealInFolder) {
+          void workspace.revealLeaf?.(explorer);
+          explorer.view.revealInFolder(file);
+        } else {
+          new Notice(t('请先打开文件列表面板。'));
         }
       },
       start() {
@@ -212,21 +288,24 @@ const RecentDocuments = (() => {
         const fresh = !Array.isArray(saved);
         const initial = fresh ? workspace.getLastOpenFiles() : saved;
         const active = workspace.getActiveFile();
+        const limit = maxEntries(), media = includeMedia();
         this.activePath = active?.path || null;
         if (!fresh) { this.paths = [...saved]; this.times = normalizeTimes(saved, savedTimes); }
-        this.update(normalize(fresh || initial.length ? [active?.path, ...initial] : [], resolve), fresh, savedTimes);
+        this.update(normalize(fresh || initial.length ? [active?.path, ...initial] : [], resolve, limit, media), fresh, savedTimes);
         for (const view of views) view.refreshSnapshot();
         plugin.registerEvent(workspace.on('file-open', file => this.record(file)));
         plugin.registerEvent(workspace.on('active-leaf-change', leaf => {
-          if (leaf?.view?.getViewType() === 'markdown') this.record(leaf.view.file);
+          const type = leaf?.view?.getViewType?.();
+          if (type === 'markdown' || (includeMedia() && leaf?.view?.file)) this.record(leaf.view.file);
           else this.record(null);
         }));
         plugin.registerEvent(vault.on('rename', (file, oldPath) => {
           if (plugin.stopped) return;
+          const lim = maxEntries(), med = includeMedia();
           if (this.activePath && belongs(this.activePath, oldPath)) this.activePath = file.path + this.activePath.slice(oldPath.length);
-          this.update(rename(this.paths, oldPath, file.path, resolve), false, renameTimes(this.times, oldPath, file.path));
+          this.update(rename(this.paths, oldPath, file.path, resolve, lim, med), false, renameTimes(this.times, oldPath, file.path));
           for (const view of views) {
-            view.paths = rename(view.paths, oldPath, file.path, resolve);
+            view.paths = rename(view.paths, oldPath, file.path, resolve, lim, med);
             view.times = normalizeTimes(view.paths, renameTimes(view.times, oldPath, file.path));
             view.render();
           }
@@ -295,6 +374,12 @@ const RecentDocuments = (() => {
         actions.append(cancelBtn, okBtn);
         this.confirmBox.append(msg, actions);
 
+        this.topArea = doc.createElement('div');
+        this.topArea.className = 'niflheim-recent-top';
+        this.topArea.append(this.filterWrap, this.confirmBox);
+
+        this.scrollArea = doc.createElement('div');
+        this.scrollArea.className = 'niflheim-recent-scroll';
         this.list = doc.createElement('ul');
         this.list.className = 'niflheim-recent-list';
         this.list.setAttribute('aria-label', t('最近打开的文档，最新在前'));
@@ -302,11 +387,24 @@ const RecentDocuments = (() => {
         this.empty.className = 'niflheim-recent-empty';
         this.empty.tabIndex = -1;
         this.empty.textContent = t('打开文档后会显示在这里');
-        this.contentEl.append(this.filterWrap, this.confirmBox, this.list, this.empty);
+        this.scrollArea.append(this.list, this.empty);
+        this.contentEl.append(this.topArea, this.scrollArea);
+        this.lastRenderDay = calendarDayKey(now());
+        this.onPointerEnter = () => {
+          if (plugin.stopped || !this.list) return;
+          const today = calendarDayKey(now());
+          if (today !== this.lastRenderDay) this.render();
+        };
+        this.contentEl.addEventListener('mouseenter', this.onPointerEnter);
         this.list.addEventListener('keydown', event => {
           if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
           const buttons = [...this.list.querySelectorAll('button')], index = buttons.indexOf(doc.activeElement);
           if (index < 0) return;
+          if (event.key === 'Delete') {
+            const path = buttons[index]?.dataset?.path;
+            if (path) { event.preventDefault(); event.stopPropagation(); controller.removeEntry(path); }
+            return;
+          }
           const next = {ArrowDown: Math.min(index + 1, buttons.length - 1), ArrowUp: Math.max(0, index - 1), Home: 0, End: buttons.length - 1}[event.key];
           if (next === undefined) return;
           event.preventDefault(); event.stopPropagation(); buttons[next]?.focus();
@@ -322,6 +420,27 @@ const RecentDocuments = (() => {
         this.tabHeader?.addEventListener('click', this.onTabActivate, true);
         this.tabHeader?.addEventListener('keydown', this.onTabActivate, true);
         views.add(this); this.refreshSnapshot();
+      }
+      openItemMenu(event, path) {
+        if (!Menu || plugin.stopped) return;
+        event.preventDefault();
+        const menu = new Menu();
+        menu.addItem(item => item.setTitle(t('打开文档')).setIcon('file-text').onClick(() => { void controller.open(path, false); }));
+        menu.addItem(item => item.setTitle(t('在新标签页中打开')).setIcon('file-plus').onClick(() => { void controller.open(path, true); }));
+        menu.addItem(item => item.setTitle(t('在右侧分屏打开')).setIcon('columns-2').onClick(() => { void controller.open(path, 'split'); }));
+        menu.addSeparator();
+        menu.addItem(item => item.setTitle(t('在文件列表中定位')).setIcon('folder-search').onClick(() => controller.revealInExplorer(path)));
+        menu.addItem(item => item.setTitle(t('复制文件路径')).setIcon('copy').onClick(() => {
+          const clip = this.contentEl.ownerDocument.defaultView?.navigator?.clipboard;
+          if (clip?.writeText) {
+            void clip.writeText(path)
+              .then(() => { if (!plugin.stopped) new Notice(t('已复制路径：{path}', { path })); })
+              .catch(() => { if (!plugin.stopped) new Notice(t('无法复制到剪贴板。')); });
+          }
+        }));
+        menu.addSeparator();
+        menu.addItem(item => item.setTitle(t('从最近文档移除')).setIcon('x').onClick(() => controller.removeEntry(path)));
+        menu.showAtMouseEvent(event);
       }
       toggleFilter(force) {
         if (!this.filterWrap || plugin.stopped) return false;
@@ -352,6 +471,10 @@ const RecentDocuments = (() => {
         this.onToolsChange?.();
       }
       updateCurrent() {
+        if (this.list && calendarDayKey(now()) !== this.lastRenderDay) {
+          this.render();
+          return;
+        }
         for (const [path, row] of this.rows || []) {
           const button = row.firstElementChild, current = path === controller.activePath;
           button.classList.toggle('is-active', current);
@@ -360,10 +483,12 @@ const RecentDocuments = (() => {
       }
       render() {
         if (!this.list || plugin.stopped) return;
+        this.lastRenderDay = calendarDayKey(now());
         const doc = this.contentEl.ownerDocument;
         const focused = this.list.contains(doc.activeElement) ? doc.activeElement : null;
         const focusedIndex = [...this.list.querySelectorAll('button')].indexOf(focused);
-        const allFiles = this.paths.map(resolve).filter(file => file?.extension?.toLowerCase() === 'md');
+        const media = includeMedia();
+        const allFiles = this.paths.map(resolve).filter(file => isAllowedFile(file, media));
         const terms = (this.filterQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
         const files = terms.length ? allFiles.filter(file => {
           const text = `${file.basename} ${file.path}`.toLowerCase();
@@ -376,18 +501,39 @@ const RecentDocuments = (() => {
           let row = this.rows.get(file.path);
           if (!row) {
             row = doc.createElement('li');
+            row.className = 'niflheim-recent-item';
             const button = doc.createElement('button'); button.type = 'button'; button.dataset.path = file.path;
             button.className = 'niflheim-recent-button';
             const name = doc.createElement('span'); name.className = 'niflheim-recent-name';
             const meta = doc.createElement('span'); meta.className = 'niflheim-recent-meta';
             const time = doc.createElement('time'); time.className = 'niflheim-recent-time';
             const detail = doc.createElement('span'); detail.className = 'niflheim-recent-detail';
-            meta.append(time, detail); button.append(name, meta); row.append(button);
+            meta.append(time, detail); button.append(name, meta);
+            const removeEl = doc.createElement('span');
+            removeEl.className = 'niflheim-recent-remove clickable-icon';
+            removeEl.setAttribute('role', 'button');
+            removeEl.setAttribute('aria-label', t('从最近文档移除：{name}', { name: file.basename }));
+            if (setIcon) setIcon(removeEl, 'x');
+            else removeEl.textContent = '×';
+            removeEl.addEventListener('click', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              controller.removeEntry(button.dataset.path);
+            });
+            row.append(button, removeEl);
             button.addEventListener('click', event => {
               controller.open(button.dataset.path, event.ctrlKey || event.metaKey).catch(() => {
                 if (!plugin.stopped) new Notice(t('无法打开文档，请检查文件是否仍然存在。'));
               });
             });
+            button.addEventListener('auxclick', event => {
+              if (event.button !== 1) return;
+              event.preventDefault();
+              controller.open(button.dataset.path, true).catch(() => {
+                if (!plugin.stopped) new Notice(t('无法打开文档，请检查文件是否仍然存在。'));
+              });
+            });
+            button.addEventListener('contextmenu', event => this.openItemMenu(event, button.dataset.path));
             this.rows.set(file.path, row);
           }
           const button = row.firstElementChild;
@@ -397,11 +543,12 @@ const RecentDocuments = (() => {
           const locale = typeof NiflheimI18n !== 'undefined' && NiflheimI18n.getLanguage() === 'en' ? 'en-US' : 'zh-CN';
           const openedAt = this.times[file.path] ? new Date(this.times[file.path]).toLocaleString(locale) : label;
           button.setAttribute('aria-label', t('{path}，上次打开：{time}', { path: file.path, time: openedAt }));
-          button.firstElementChild.textContent = file.basename;
+          const ext = file.extension && file.extension.toLowerCase() !== 'md' ? `.${file.extension.toLowerCase()}` : '';
+          button.firstElementChild.textContent = file.basename + ext;
           const detail = button.querySelector('.niflheim-recent-detail');
           const rootLabel = t('根目录');
-          detail.textContent = counts.get(file.basename) > 1 ? file.path.slice(0, file.path.lastIndexOf('/')) || rootLabel : '';
-          if (counts.get(file.basename) > 1 && !file.path.includes('/')) detail.textContent = rootLabel;
+          const slash = file.path.lastIndexOf('/');
+          detail.textContent = counts.get(file.basename) > 1 ? (slash >= 0 ? file.path.slice(0, slash) : rootLabel) : '';
           detail.hidden = !detail.textContent;
           if (this.list.children[index] !== row) this.list.insertBefore(row, this.list.children[index] || null);
         });
@@ -415,10 +562,12 @@ const RecentDocuments = (() => {
         }
       }
       async onClose() {
+        this.contentEl.removeEventListener('mouseenter', this.onPointerEnter);
         this.tabHeader?.removeEventListener('click', this.onTabActivate, true);
         this.tabHeader?.removeEventListener('keydown', this.onTabActivate, true);
         this.onToolsChange = null; this.onFilterClose = null;
         views.delete(this); this.rows?.clear(); this.contentEl.replaceChildren(); this.list = null;
+        this.topArea = null; this.scrollArea = null;
         this.filterWrap = null; this.filterInput = null; this.confirmBox = null;
       }
     }

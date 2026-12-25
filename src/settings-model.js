@@ -1,158 +1,25 @@
 /* Pure settings schema and safe CSS generation. No DOM, vault or network IO. */
 const ThemeSettingsModel = (() => {
   const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
-  // Built in locally: no preview-file or network dependency.
+  // Built in locally: two curated monochrome-slate palettes (light & dark).
   const BUILTIN_PALETTES = Object.freeze([
-  {
-    "id": "mist-pine",
-    "name": "雾松",
-    "description": "暖白 × 松绿 · 接近原来的暖白底色。",
-    "settings": {
-      "lightBackground": "#faf9f5",
-      "lightText": "#303d35",
-      "lightMuted": "#617065",
-      "lightAccent": "#426b50",
-      "lightSurface": "#edf1e8",
-      "lightBorder": "#dce2d8",
-      "lightHeading1": "#96536a",
-      "lightHeading2": "#806339",
-      "lightHeading3": "#426b50",
-      "lightHeading4": "#376f72",
-      "lightHeading5": "#4f648d",
-      "lightHeading6": "#745d85"
-    }
-  },
-  {
-    "id": "moon-blue",
-    "name": "月白",
-    "description": "冷白 × 雾蓝 · 清晰理性，更像一张干净的工作纸。",
-    "settings": {
-      "lightBackground": "#f4f7fb",
-      "lightText": "#2c3848",
-      "lightMuted": "#5b6c82",
-      "lightAccent": "#3d6491",
-      "lightSurface": "#e7edf5",
-      "lightBorder": "#d8e0eb",
-      "lightHeading1": "#3b557c",
-      "lightHeading2": "#4f6686",
-      "lightHeading3": "#386d7c",
-      "lightHeading4": "#52658e",
-      "lightHeading5": "#676287",
-      "lightHeading6": "#5b6c82"
-    }
-  },
-  {
-    "id": "moss-field",
-    "name": "苔原",
-    "description": "浅苔 × 橄榄绿 · 整体偏自然，弱化冷暖跳色。",
-    "settings": {
-      "lightBackground": "#f3f6ef",
-      "lightText": "#303e32",
-      "lightMuted": "#5c6e5b",
-      "lightAccent": "#53713d",
-      "lightSurface": "#e5ecdc",
-      "lightBorder": "#d8e0d0",
-      "lightHeading1": "#516638",
-      "lightHeading2": "#6d663c",
-      "lightHeading3": "#42704e",
-      "lightHeading4": "#3e7069",
-      "lightHeading5": "#586c52",
-      "lightHeading6": "#726048"
-    }
-  },
-  {
-    "id": "old-paper",
-    "name": "旧纸",
-    "description": "米纸 × 烟棕 · 暖调最明显，偏书页与手稿气质。",
-    "settings": {
-      "lightBackground": "#f7f0e4",
-      "lightText": "#443a30",
-      "lightMuted": "#786450",
-      "lightAccent": "#875b37",
-      "lightSurface": "#eee2d0",
-      "lightBorder": "#ded0bc",
-      "lightHeading1": "#85553c",
-      "lightHeading2": "#816332",
-      "lightHeading3": "#6b6a40",
-      "lightHeading4": "#4d6d63",
-      "lightHeading5": "#66637c",
-      "lightHeading6": "#865c62"
-    }
-  },
-  {
-    "id": "rose-ash",
-    "name": "玫瑰灰",
-    "description": "粉白 × 灰玫瑰 · 低饱和暖色，柔和但不甜腻。",
-    "settings": {
-      "lightBackground": "#faf3f3",
-      "lightText": "#47383d",
-      "lightMuted": "#7b616a",
-      "lightAccent": "#915167",
-      "lightSurface": "#f2e4e8",
-      "lightBorder": "#e7d6dd",
-      "lightHeading1": "#915167",
-      "lightHeading2": "#865b58",
-      "lightHeading3": "#766344",
-      "lightHeading4": "#586f64",
-      "lightHeading5": "#656780",
-      "lightHeading6": "#7a5c7d"
-    }
-  },
-  {
-    "id": "iris-mist",
-    "name": "鸢尾",
-    "description": "浅紫白 × 灰紫 · 安静而有辨识度，强调细腻层次。",
-    "settings": {
-      "lightBackground": "#f6f3fa",
-      "lightText": "#3d374b",
-      "lightMuted": "#706481",
-      "lightAccent": "#72558f",
-      "lightSurface": "#ebe4f2",
-      "lightBorder": "#ded6e7",
-      "lightHeading1": "#72558f",
-      "lightHeading2": "#875c79",
-      "lightHeading3": "#626393",
-      "lightHeading4": "#446f78",
-      "lightHeading5": "#626e53",
-      "lightHeading6": "#7e654c"
-    }
-  },
-  {
-    "id": "rain-jade",
-    "name": "雨后青",
-    "description": "浅青白 × 青玉 · 比松绿更清凉，留白显得轻盈。",
-    "settings": {
-      "lightBackground": "#f0f7f6",
-      "lightText": "#2d4140",
-      "lightMuted": "#587473",
-      "lightAccent": "#2b7270",
-      "lightSurface": "#dfeeeb",
-      "lightBorder": "#cfe2df",
-      "lightHeading1": "#2b7270",
-      "lightHeading2": "#3a6c84",
-      "lightHeading3": "#4c7060",
-      "lightHeading4": "#5b687f",
-      "lightHeading5": "#776078",
-      "lightHeading6": "#7c644a"
-    }
-  },
   {
     "id": "graphite-white",
     "name": "石墨白",
-    "description": "中性白 × 石墨 · 减少颜色存在感，依靠明暗和字重区分。",
+    "description": "中性纸白 × 石墨石青 · 无偏色、依靠明暗与字重区分层次。",
     "settings": {
-      "lightBackground": "#f6f6f4",
-      "lightText": "#303233",
-      "lightMuted": "#676c6d",
-      "lightAccent": "#4f5c65",
-      "lightSurface": "#e9ebe9",
-      "lightBorder": "#daddda",
-      "lightHeading1": "#39454b",
-      "lightHeading2": "#4f5c65",
-      "lightHeading3": "#4d625b",
-      "lightHeading4": "#5c6267",
-      "lightHeading5": "#66616c",
-      "lightHeading6": "#6c6258"
+      "lightBackground": "#f7f7f5",
+      "lightText": "#2b2d2f",
+      "lightMuted": "#5e6266",
+      "lightAccent": "#455664",
+      "lightSurface": "#eeeeec",
+      "lightBorder": "#dfdfdc",
+      "lightHeading1": "#26323a",
+      "lightHeading2": "#3f515e",
+      "lightHeading3": "#445d55",
+      "lightHeading4": "#535a61",
+      "lightHeading5": "#605b69",
+      "lightHeading6": "#675d52"
     }
   }
 ].map(p => Object.freeze({...p, settings: Object.freeze(p.settings)})));
@@ -160,77 +27,20 @@ const ThemeSettingsModel = (() => {
   {
     "id": "night-slate",
     "name": "夜石",
-    "description": "炭石 × 灰蓝 · 石墨白的深色孪生，沉静耐读。",
+    "description": "深墨炭石 × 月灰石青 · 沉静低眩光、标题通透耐读。",
     "settings": {
-      "darkBackground": "#1c1e20",
-      "darkText": "#d8dcdf",
-      "darkMuted": "#92999e",
-      "darkAccent": "#8da6b8",
-      "darkSurface": "#24282b",
-      "darkBorder": "#33393e",
-      "darkHeading1": "#cad6df",
-      "darkHeading2": "#9cb4c5",
-      "darkHeading3": "#8eb8a6",
-      "darkHeading4": "#9ab0c4",
-      "darkHeading5": "#b1a6c9",
-      "darkHeading6": "#bca892"
-    }
-  },
-  {
-    "id": "ink-pine",
-    "name": "墨松",
-    "description": "深墨 × 松青 · 雾松的深色孪生，温和自然。",
-    "settings": {
-      "darkBackground": "#191e1b",
-      "darkText": "#d6dfd8",
-      "darkMuted": "#8e9e93",
-      "darkAccent": "#7fb394",
-      "darkSurface": "#222924",
-      "darkBorder": "#323d36",
-      "darkHeading1": "#d796aa",
-      "darkHeading2": "#cda974",
-      "darkHeading3": "#7fb394",
-      "darkHeading4": "#74b5b8",
-      "darkHeading5": "#92a7d4",
-      "darkHeading6": "#b59cc9"
-    }
-  },
-  {
-    "id": "warm-charcoal",
-    "name": "暖炭",
-    "description": "烟炭 × 琥珀 · 旧纸的深色孪生，偏书房夜读感。",
-    "settings": {
-      "darkBackground": "#1f1c19",
-      "darkText": "#dfd7cc",
-      "darkMuted": "#9f9282",
-      "darkAccent": "#c89a6b",
-      "darkSurface": "#292420",
-      "darkBorder": "#3c352e",
-      "darkHeading1": "#d49a7e",
-      "darkHeading2": "#cfa96e",
-      "darkHeading3": "#acb07e",
-      "darkHeading4": "#83b0a3",
-      "darkHeading5": "#a5a2c2",
-      "darkHeading6": "#ca99a0"
-    }
-  },
-  {
-    "id": "deep-indigo",
-    "name": "深靛",
-    "description": "夜靛 × 雾蓝 · 月白的深色孪生，清朗克制。",
-    "settings": {
-      "darkBackground": "#181c24",
-      "darkText": "#d4dce8",
-      "darkMuted": "#8d9bb0",
-      "darkAccent": "#82a9d6",
-      "darkSurface": "#202632",
-      "darkBorder": "#303a4c",
-      "darkHeading1": "#94b4df",
-      "darkHeading2": "#a4b7d6",
-      "darkHeading3": "#7ab7c7",
-      "darkHeading4": "#9aaad6",
-      "darkHeading5": "#b4a6d4",
-      "darkHeading6": "#93a4bc"
+      "darkBackground": "#1a1c1e",
+      "darkText": "#dadde0",
+      "darkMuted": "#9299a0",
+      "darkAccent": "#93aec2",
+      "darkSurface": "#222529",
+      "darkBorder": "#31363c",
+      "darkHeading1": "#e6edf3",
+      "darkHeading2": "#a6bfd1",
+      "darkHeading3": "#94bda9",
+      "darkHeading4": "#9fb3c7",
+      "darkHeading5": "#b5aad0",
+      "darkHeading6": "#c2ae97"
     }
   }
 ].map(p => Object.freeze({...p, settings: Object.freeze(p.settings)})));
@@ -242,19 +52,22 @@ const ThemeSettingsModel = (() => {
   const boolean=(key,group,label,description,defaultValue=true)=>fields.push({key,group,label,description,type:'boolean',defaultValue,suggested:defaultValue});
   const color=(key,group,label,mode,suggested,cssVar,extra={})=>fields.push({key,group,label,description:'',type:'color',defaultValue:null,mode,suggested,cssVar,...extra});
   number('contentWidth','typography','阅读列宽','需开启原生“缩减栏宽”',480,1600,20,'px',900);
-  number('lineHeight','typography','正文行高','阅读与编辑视图同步生效',1.2,2.6,.05,'倍',1.45);
+  number('lineHeight','typography','正文行高','阅读与编辑视图同步生效',1.2,2.6,.05,'倍',1.6);
   number('paragraphSpacing','typography','阅读段落间距','仅作用于阅读视图',0,64,2,'px',18,{advanced:true});
   number('pagePaddingX','typography','页面左右留白','',8,100,2,'px',40);
   number('pagePaddingY','typography','页面上下留白','',0,100,2,'px',32,{advanced:true});
   boolean('proseCodeBlock','prose','代码块纸感','柔和纸面衬底、完整细边框与轻量化语言角标');
   boolean('proseInlineCode','prose','行内代码胶囊','柔和底色与青灰字色，保持行高稳定');
+  boolean('proseLinks','prose','微底轨链接样式','无底色 2px 淡彩底轨内链、点线虚链与暖棕外链，与行内代码清晰区分');
   boolean('proseCallout','prose','Callout 轻竖线','柔和纸面衬底与 3px 低饱和语义竖线，与引用块协同');
   boolean('proseCheckbox','prose','方圆任务复选框','4px 圆角方框与柔和完成态');
   boolean('proseHr','prose','渐隐细分割线','1px 两端渐隐水平分割线');
+  boolean('proseMeta','prose','纸感高亮、柔标标签与去框属性区','暖调高亮、淡底柔标标签、顶底细线属性区与细左线嵌入');
+  boolean('headingH1Center','headings','H1 居中对齐','关闭后 H1 与其他标题统一左对齐并显示装饰竖线');
   boolean('headingRail','headings','标题装饰竖线','');
   boolean('headingLabel','headings','标题等级角标','显示 h1–h6 轻角标，不写入正文');
   const sizes=[1.8,1.5,1.278,1.16,1.07,1];
-  const headingColors={light:['#a64750','#95794d','#446c58','#287c8e','#5268b0','#8855a1'],dark:['#ee929c','#e3b16b','#8fc79e','#7dc3d3','#a5b5f1','#c5a0dd']};
+  const headingColors={light:['#26323a','#3f515e','#445d55','#535a61','#605b69','#675d52'],dark:['#e6edf3','#a6bfd1','#94bda9','#9fb3c7','#b5aad0','#c2ae97']};
   for(let level=1;level<=6;level++){
     number('headingSize'+level,'headings','H'+level+' 字号','相对正文字号倍数',.8,3.5,.05,'em',sizes[level-1],{level});
     number('headingWeight'+level,'headings','H'+level+' 字重','',300,900,100,'',level===1?700:500,{level,advanced:true});
@@ -262,7 +75,7 @@ const ThemeSettingsModel = (() => {
     number('headingAfter'+level,'headings','H'+level+' 段后留白','',0,64,2,'px',18,{level,advanced:true});
     for(const mode of ['light','dark'])color(mode+'Heading'+level,'headings','H'+level+' 颜色',mode,headingColors[mode][level-1],'--tp-h'+level,{level});
   }
-  const palette={light:['#faf9f5','#303d36','#697367','#456e59'],dark:['#1c1c1c','#dadada','#b3b3b3','#4f7f64']};
+  const palette={light:['#f7f7f5','#2b2d2f','#5e6266','#455664'],dark:['#1a1c1e','#dadde0','#9299a0','#93aec2']};
   for(const mode of ['light','dark']){
     color(mode+'Background','colors','页面背景',mode,palette[mode][0],'--background-primary');
     color(mode+'Text','colors','正文颜色',mode,palette[mode][1],'--text-normal');
@@ -275,6 +88,8 @@ const ThemeSettingsModel = (() => {
   number('fileHeight','files','文件列表高度上限','',65,95,5,'%',85,{defaultValue:85});
   number('fileFade','files','文件列表渐隐范围','0 为关闭',0,64,2,'px',18,{defaultValue:18});
   number('fileFont','files','文件列表字号','',11,16,.5,'px',12.5,{defaultValue:12.5});
+  number('recentLimit','files','最近文档上限','单库保存的最近文档条数',10,50,5,'篇',20,{defaultValue:20});
+  boolean('recentIncludeMedia','files','最近文档包含非笔记文件','同时记录 Canvas、PDF 与 Base 等文件',false);
   number('outlineHeight','outline','大纲高度上限','',45,85,5,'%',70,{defaultValue:70});
   number('fadeSize','outline','大纲渐隐范围','0 为关闭',0,64,2,'px',18,{defaultValue:18});
   number('outlineFont','outline','大纲字号','',11,16,.5,'px',12.5,{defaultValue:12.5});
@@ -282,11 +97,13 @@ const ThemeSettingsModel = (() => {
   boolean('topbarPins','tabs','顶栏显示置顶功能','展示前 3 个在功能面板置顶的命令',false);
   boolean('focusDefaultParagraph','focus','专注默认段落聚焦','进入专注后自动淡化非当前段落',false);
   boolean('focusDefaultTypewriter','focus','专注默认打字机居中','编辑光标保持靠近屏幕中央',false);
+  boolean('focusShowTitle','focus','专注保留文档标题','进入正文专注时仍显示顶部内联标题',false);
+  boolean('focusWordCount','focus','专注显示极简字数','右下角低干扰显示字数与阅读预计时间',false);
   number('focusDimOpacity','focus','非当前段落亮度','自动：浅色 0.44 / 深色 0.38',0.15,0.75,0.02,'',0.42);
-  color('lightSurface','colors','浅色衬底','light','#edf1e8','--tp-quote-bg',{advanced:true});
-  color('lightBorder','colors','浅色边线','light','#dce2d8','--background-modifier-border',{advanced:true});
-  color('darkSurface','colors','深色衬底','dark','#24282b','--tp-quote-bg',{advanced:true});
-  color('darkBorder','colors','深色边线','dark','#33393e','--background-modifier-border',{advanced:true});
+  color('lightSurface','colors','浅色衬底','light','#eeeeec','--tp-quote-bg',{advanced:true});
+  color('lightBorder','colors','浅色边线','light','#dfdfdc','--background-modifier-border',{advanced:true});
+  color('darkSurface','colors','深色衬底','dark','#222529','--tp-quote-bg',{advanced:true});
+  color('darkBorder','colors','深色边线','dark','#31363c','--background-modifier-border',{advanced:true});
   const DEFAULTS=Object.freeze(Object.fromEntries(fields.map(f=>[f.key,f.defaultValue])));
   function normalizeColor(value){
     if(typeof value!=='string')return null;
@@ -323,13 +140,31 @@ const ThemeSettingsModel = (() => {
     for(const f of fields)if(f.group===group)result[f.key]=initial[f.key];return result;
   }
   // null is meaningful for previous installations. Apply the new default only
-  // on a clean install or explicit reset, never to an existing color scheme.
+  // on a clean install or explicit reset, never to an existing custom scheme.
+  // Exact unmodified 1.0.2 Graphite White / Night Slate defaults upgrade seamlessly to the tuned palettes.
   const defaultPalette = 'graphite-white';
   const defaultDarkPalette = 'night-slate';
+  const LEGACY_LIGHT_DEFAULT = Object.freeze({
+    lightBackground: '#f6f6f4', lightText: '#303233', lightMuted: '#606566',
+    lightAccent: '#4f5c65', lightSurface: '#e9ebe9', lightBorder: '#daddda',
+    lightHeading1: '#39454b', lightHeading2: '#4f5c65', lightHeading3: '#4d625b',
+    lightHeading4: '#5c6267', lightHeading5: '#66616c', lightHeading6: '#6c6258'
+  });
+  const LEGACY_DARK_DEFAULT = Object.freeze({
+    darkBackground: '#1c1e20', darkText: '#d8dcdf', darkMuted: '#92999e',
+    darkAccent: '#8da6b8', darkSurface: '#24282b', darkBorder: '#33393e',
+    darkHeading1: '#cad6df', darkHeading2: '#9cb4c5', darkHeading3: '#8eb8a6',
+    darkHeading4: '#9ab0c4', darkHeading5: '#b1a6c9', darkHeading6: '#bca892'
+  });
+  const matchesLegacy = (settings, legacy) => Object.entries(legacy).every(([k, v]) => settings[k] === v);
   function initialSettings(data) {
     const existing = data && (Object.hasOwn(data,'settingsVersion') ||
       fields.some(field=>Object.hasOwn(data,field.key)));
-    return existing ? normalizeSettings(data) : applyDarkPalette(applyColorPalette({...DEFAULTS},defaultPalette),defaultDarkPalette);
+    if (!existing) return applyDarkPalette(applyColorPalette({...DEFAULTS},defaultPalette),defaultDarkPalette);
+    let result = normalizeSettings(data);
+    if (matchesLegacy(result, LEGACY_LIGHT_DEFAULT)) result = applyColorPalette(result, defaultPalette);
+    if (matchesLegacy(result, LEGACY_DARK_DEFAULT)) result = applyDarkPalette(result, defaultDarkPalette);
+    return result;
   }
 
   // All selectors are precompiled into styles.css. Empty overrides leave

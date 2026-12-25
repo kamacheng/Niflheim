@@ -47,7 +47,12 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
       this.search.type = 'search';
       this.search.placeholder = t('搜索功能、命令或快捷键…');
       this.search.setAttribute('aria-label', t('搜索功能'));
+      this.search.setAttribute('role', 'combobox');
+      this.search.setAttribute('aria-expanded', 'true');
       this.list = this.element('div', 'tp-launcher-list');
+      this.list.id = `tp-launcher-list-${this.generation}`;
+      this.list.setAttribute('role', 'listbox');
+      this.search.setAttribute('aria-controls', this.list.id);
       this.list.classList.add('nf-launcher-scroll');
       this.contentEl.append(this.search, this.list);
       this.composing = false;
@@ -62,6 +67,12 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
         } else if (event.key === 'Enter') {
           event.preventDefault();
           void this.execute(this.filtered[this.selected]);
+        } else if (event.altKey && (event.key === 'p' || event.key === 'P')) {
+          const current = this.filtered[this.selected];
+          if (current) {
+            event.preventDefault();
+            void this.togglePin(current);
+          }
         }
       });
       this.render();
@@ -87,13 +98,17 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           this.list.append(section);
         }
         for (const item of group) {
+          const rowIndex = this.rows.length;
           const row = this.element('div', 'tp-launcher-row');
-          const action = this.element('button', 'tp-launcher-action', item.label);
+          row.id = `tp-launcher-opt-${this.generation}-${rowIndex}`;
+          row.setAttribute('role', 'option');
+          const action = this.element('button', 'tp-launcher-action');
           action.type = 'button';
           const glyph = this.element('span', 'tp-launcher-icon');
           glyph.setAttribute('aria-hidden', 'true');
           setIcon(glyph, item.icon || 'terminal');
-          action.append(glyph);
+          const labelEl = this.element('span', 'tp-launcher-label', item.label);
+          action.append(glyph, labelEl);
           if (item.detail) action.append(this.element('span', 'tp-launcher-detail', item.detail));
           if (item.shortcut) action.append(this.element('span', 'tp-launcher-kbd', item.shortcut));
           const isPinned = pinnedSet.has(item.id);
@@ -105,6 +120,7 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
           // Pending operations are guarded in their handlers, not rendered into
           // disabled state: searches may rebuild these nodes before a rejection.
           action.disabled = typeof item.run !== 'function';
+          this.listen(row, 'mouseenter', () => this.select(rowIndex, false), true);
           this.listen(action, 'click', () => { void this.execute(item); }, true);
           this.listen(pin, 'click', () => { void this.togglePin(item); }, true);
           row.append(action, pin);
@@ -120,7 +136,18 @@ function createFunctionLauncher({ Modal, Notice, setIcon }, model) {
 
     select(index, scroll = false) {
       this.selected = this.rows.length ? (index + this.rows.length) % this.rows.length : -1;
-      this.rows.forEach((row, i) => row.classList.toggle('tp-launcher-active', i === this.selected));
+      this.rows.forEach((row, i) => {
+        const active = i === this.selected;
+        row.classList.toggle('tp-launcher-active', active);
+        row.setAttribute('aria-selected', String(active));
+      });
+      if (this.search) {
+        if (this.selected >= 0 && this.rows[this.selected]?.id) {
+          this.search.setAttribute('aria-activedescendant', this.rows[this.selected].id);
+        } else {
+          this.search.removeAttribute('aria-activedescendant');
+        }
+      }
       if (scroll && this.selected >= 0) this.rows[this.selected].scrollIntoView({block: 'nearest'});
     }
 

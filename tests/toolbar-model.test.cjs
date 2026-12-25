@@ -9,7 +9,7 @@ const model = fs.existsSync(modelPath) ? require(modelPath) : {};
 class Element {
   constructor(tag, doc) {
     this.tagName = tag; this.ownerDocument = doc; this.children = []; this.listeners = new Map();
-    this.attributes = {}; this.style = {}; this.value = ''; this.className = '';
+    this.attributes = {}; this.style = {}; this.value = ''; this.className = ''; this._text = '';
     this.classList = {
       add: name => { this.className += ` ${name}`; },
       toggle: (name, on) => {
@@ -18,6 +18,8 @@ class Element {
       }
     };
   }
+  get textContent() { return (this._text || '') + this.children.map(c => c.textContent || '').join(''); }
+  set textContent(v) { this._text = v == null ? '' : String(v); this.children = []; }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(key, value) { this.attributes[key] = String(value); }

@@ -30,6 +30,22 @@ const ToolbarModel = (() => {
     'git-history-view': 'Git 历史记录',
     'better-md-diff-view': 'Git 差异'
   });
+  const KNOWN_ICONS = Object.freeze({
+    'file-explorer': 'folder',
+    'search': 'search',
+    'bookmarks': 'bookmark',
+    'tag': 'tags',
+    'outline': 'list-tree',
+    'backlink': 'links-coming-in',
+    'outgoing-link': 'links-going-out',
+    'all-properties': 'table-properties',
+    'file-properties': 'file-spreadsheet',
+    'localgraph': 'git-fork',
+    'niflheim-recent-documents': 'history',
+    'git-view': 'git-branch',
+    'git-history-view': 'git-commit-horizontal',
+    'better-md-diff-view': 'file-diff'
+  });
   function normalizeHiddenViews(value) {
     const list = Array.isArray(value) ? value : [];
     return [...new Set(
@@ -59,6 +75,9 @@ const ToolbarModel = (() => {
     if (type === 'niflheim-recent-documents') return 'Niflheim';
     if (CORE_SIDEBAR_TYPES.has(type)) return t('内置');
     return t('第三方插件');
+  }
+  function sidebarPanelIcon(type) {
+    return Object.hasOwn(KNOWN_ICONS, type) ? KNOWN_ICONS[type] : 'panel-right';
   }
   function defaultSidebarSide(type) {
     return LEFT_SIDEBAR_TYPES.has(type) ? 'left' : 'right';
@@ -93,7 +112,7 @@ const ToolbarModel = (() => {
     return first.concat(rest);
   }
   return {
-    normalizePrefs, normalizeHiddenViews, displayName, sidebarPanelSource,
+    normalizePrefs, normalizeHiddenViews, displayName, sidebarPanelSource, sidebarPanelIcon,
     defaultSidebarSide, isSidebarCandidate, formatHotkey, filterActions
   };
 })();

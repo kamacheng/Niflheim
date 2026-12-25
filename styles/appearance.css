@@ -1,27 +1,27 @@
 /* Niflheim workspace, navigation and reading styles by kamacheng. */
 
 body:where(.nf-active).theme-light {
-  --tp-h1: #a64750;
-  --tp-h2: #95794d;
-  --tp-h3: #446c58;
-  --tp-h4: #287c8e;
-  --tp-h5: #5268b0;
-  --tp-h6: #8855a1;
-  --tp-quote-bg: #f3f6f8;
-  --tp-quote-border: #91a6b5;
-  --tp-quote-text: #465560;
+  --tp-h1: #26323a;
+  --tp-h2: #3f515e;
+  --tp-h3: #445d55;
+  --tp-h4: #535a61;
+  --tp-h5: #605b69;
+  --tp-h6: #675d52;
+  --tp-quote-bg: #eeeeec;
+  --tp-quote-border: #455664;
+  --tp-quote-text: #5e6266;
 }
 
 body:where(.nf-active).theme-dark {
-  --tp-h1: #cad6df;
-  --tp-h2: #9cb4c5;
-  --tp-h3: #8eb8a6;
-  --tp-h4: #9ab0c4;
-  --tp-h5: #b1a6c9;
-  --tp-h6: #bca892;
-  --tp-quote-bg: #24282b;
-  --tp-quote-border: #8da6b8;
-  --tp-quote-text: #b7c0c7;
+  --tp-h1: #e6edf3;
+  --tp-h2: #a6bfd1;
+  --tp-h3: #94bda9;
+  --tp-h4: #9fb3c7;
+  --tp-h5: #b5aad0;
+  --tp-h6: #c2ae97;
+  --tp-quote-bg: #222529;
+  --tp-quote-border: #93aec2;
+  --tp-quote-text: #9299a0;
 }
 
 /* Scope to note headings; file titles, outline and UI stay unchanged. */
@@ -61,8 +61,8 @@ body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header {
   color: var(--tp-heading-color);
 }
 
-/* Keep the marker beside the text, including centred H1s and wrapped lines.
- * The marker is decoration only: it never becomes Markdown or a click target.
+/* Keep the marker beside left-aligned headings; centered H1 stays optically balanced
+ * without a dangling vertical bar, while left-aligned H1 (.nf-headingH1Center) restores it.
  */
 body:where(.nf-active) .markdown-rendered :is(h1, h2, h3, h4, h5, h6)::before,
 body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header::before {
@@ -76,6 +76,13 @@ body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header::before {
   vertical-align: -0.02em;
   pointer-events: none;
   user-select: none;
+}
+body:where(.nf-active):not(.nf-headingH1Center) .markdown-rendered h1::before,
+body:where(.nf-active):not(.nf-headingH1Center) .markdown-source-view.mod-cm6 .HyperMD-header-1::before {
+  display: none;
+}
+body:where(.nf-active):not(.nf-headingH1Center) .markdown-source-view.mod-cm6 .HyperMD-header-1 {
+  --tp-heading-rail-space: 0px;
 }
 
 /* The inline rail shifts the native zero-width fold anchor. Move only the
@@ -99,7 +106,7 @@ body:where(.nf-active) .markdown-rendered :is(h1, h2, h3, h4, h5, h6)::after,
 body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header::after {
   content: var(--tp-heading-label);
   display: inline-block;
-  margin-inline-start: 0.45em;
+  margin-inline-start: 0.42em;
   padding: 0;
   border: 0;
   background: none;
@@ -108,42 +115,50 @@ body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header::after {
   font: 500 9.5px/1 var(--font-monospace);
   letter-spacing: 0.03em;
   vertical-align: super;
-  opacity: 0.48;
+  opacity: 0.42;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
 }
 
-/* Blockquotes: soft blue-grey panel, no shadow or enlarged/italic text.
- * Use native quote variables so nested editor guides stay intact.
+/* Blockquotes: minimal 2px left rail with transparent paper background,
+ * keeping callouts visually distinct while leaving native editor guides intact.
  */
 body:where(.nf-active) {
-  --blockquote-border-thickness: 3px;
-  --blockquote-border-color: var(--tp-quote-border);
-  --blockquote-background-color: var(--tp-quote-bg);
+  --blockquote-border-thickness: 2px;
+  --blockquote-border-color: color-mix(in srgb, var(--tp-quote-border) 68%, transparent);
+  --blockquote-background-color: transparent;
   --blockquote-color: var(--tp-quote-text);
   --blockquote-font-style: normal;
   --blockquote-style: normal;
 }
 
 body:where(.nf-active) .markdown-rendered blockquote {
-  padding: 0.65em 1em;
-  border-radius: 0 6px 6px 0;
+  padding: 0.2em 0 0.2em 1.05em;
+  border-radius: 0;
+  background-color: transparent;
   color: var(--tp-quote-text);
 }
 
+body:where(.nf-active) .markdown-rendered blockquote > :first-child {
+  margin-top: 0;
+}
+
+body:where(.nf-active) .markdown-rendered blockquote > :last-child {
+  margin-bottom: 0;
+}
+
 body:where(.nf-active) .markdown-rendered blockquote blockquote {
-  margin-block: 0.55em;
+  margin-block: 0.45em;
+  border-inline-start-color: var(--background-modifier-border);
   background-color: transparent;
 }
 
-/* Keep CM's inline indentation and native > tokens: do not override them.
- * Contiguous quote lines share one background instead of separate cards.
- */
+/* Keep CM's inline indentation and native > tokens without heavy slab backgrounds. */
 body:where(.nf-active) .markdown-source-view.mod-cm6 .cm-line.HyperMD-quote {
-  padding-block: 0.12em;
-  padding-inline-end: 0.75em;
-  background-color: var(--tp-quote-bg);
+  padding-block: 0.1em;
+  padding-inline-end: 0.5em;
+  background-color: transparent;
   color: var(--tp-quote-text);
   font-style: normal;
 }
@@ -152,62 +167,66 @@ body:where(.nf-active) .markdown-source-view.mod-cm6 .cm-line.HyperMD-quote {
  * Keep table editing, selection, folding and sidebar controls intact.
  */
 body:where(.nf-active).theme-light {
-  --background-primary: #faf9f5;
-  --background-primary-alt: #f5f5ee;
-  --background-secondary: #f4f4ee;
-  --background-secondary-alt: #f0f1e9;
-  --background-modifier-border: #e3e4db;
-  --background-modifier-border-hover: #cbd2c5;
-  --background-modifier-hover: rgba(68, 108, 88, 0.065);
-  --text-normal: #303d36;
-  --text-muted: #697367;
-  --text-faint: #92998c;
-  --text-selection: rgba(68, 108, 88, 0.16);
-  --link-color: #446c58;
-  --link-color-hover: #2f5340;
-  --nav-item-background-active: #e7ece2;
-  --nav-item-color-active: #355641;
-  --nav-item-background-hover: #ecefe6;
-  --table-header-background: #eff1e8;
-  --table-border-color: #e3e4db;
-  --table-row-background-hover: rgba(68, 108, 88, 0.04);
+  --background-primary: #f7f7f5;
+  --background-primary-alt: #f1f1ef;
+  --background-secondary: #f2f2ef;
+  --background-secondary-alt: #eeeeec;
+  --background-modifier-border: #dfdfdc;
+  --background-modifier-border-hover: #cacac6;
+  --background-modifier-hover: rgba(69, 86, 100, 0.065);
+  --text-normal: #2b2d2f;
+  --text-muted: #5e6266;
+  --text-faint: #82868a;
+  --text-selection: rgba(69, 86, 100, 0.16);
+  --interactive-accent: #455664;
+  --interactive-accent-hover: #364551;
+  --text-accent: #455664;
+  --text-accent-hover: #32404c;
+  --link-color: #455664;
+  --link-color-hover: #32404c;
+  --nav-item-background-active: #eeeeec;
+  --nav-item-color-active: #364551;
+  --nav-item-background-hover: #f0f0ed;
+  --table-header-background: transparent;
+  --table-border-color: #dfdfdc;
+  --table-row-background-hover: rgba(69, 86, 100, 0.045);
 }
 
 body:where(.nf-active).theme-dark {
-  --background-primary: #1c1e20;
-  --background-primary-alt: #212427;
-  --background-secondary: #1f2225;
-  --background-secondary-alt: #24282b;
-  --background-modifier-border: #33393e;
-  --background-modifier-border-hover: #444c53;
-  --background-modifier-hover: rgba(141, 166, 184, 0.09);
-  --text-normal: #d8dcdf;
-  --text-muted: #92999e;
-  --text-faint: #676f75;
-  --text-selection: rgba(141, 166, 184, 0.22);
-  --interactive-accent: #8da6b8;
-  --interactive-accent-hover: #a0b8c9;
-  --text-accent: #8da6b8;
-  --text-accent-hover: #a7bfd0;
-  --link-color: #8da6b8;
-  --link-color-hover: #a7bfd0;
-  --nav-item-background-active: rgba(141, 166, 184, 0.12);
-  --nav-item-color-active: #b4c8d6;
-  --nav-item-background-hover: rgba(141, 166, 184, 0.07);
-  --code-background: #24282b;
-  --table-header-background: #24282b;
-  --table-border-color: #33393e;
-  --table-row-background-hover: rgba(141, 166, 184, 0.06);
+  --background-primary: #1a1c1e;
+  --background-primary-alt: #1f2225;
+  --background-secondary: #1d2023;
+  --background-secondary-alt: #222529;
+  --background-modifier-border: #31363c;
+  --background-modifier-border-hover: #424951;
+  --background-modifier-hover: rgba(147, 174, 194, 0.09);
+  --text-normal: #dadde0;
+  --text-muted: #9299a0;
+  --text-faint: #6d757d;
+  --text-selection: rgba(147, 174, 194, 0.22);
+  --interactive-accent: #93aec2;
+  --interactive-accent-hover: #a6bfd1;
+  --text-accent: #93aec2;
+  --text-accent-hover: #acc4d5;
+  --link-color: #93aec2;
+  --link-color-hover: #acc4d5;
+  --nav-item-background-active: rgba(147, 174, 194, 0.12);
+  --nav-item-color-active: #b8cddb;
+  --nav-item-background-hover: rgba(147, 174, 194, 0.07);
+  --code-background: #222529;
+  --table-header-background: transparent;
+  --table-border-color: #31363c;
+  --table-row-background-hover: rgba(147, 174, 194, 0.06);
 }
 
 body:where(.nf-active) {
-  --font-interface: var(--font-interface-override), "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  --font-text: var(--font-text-override), "LXGW WenKai", "霞鹜文楷", SimSun, "Songti SC", serif;
-  --font-monospace: var(--font-monospace-override), Consolas, "Andale Mono", monospace;
+  --font-interface: var(--font-interface-override), -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-text: var(--font-text-override), "LXGW WenKai", "霞鹜文楷", "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", Georgia, "PingFang SC", "Microsoft YaHei", serif;
+  --font-monospace: var(--font-monospace-override), "SF Mono", "Cascadia Mono", Consolas, "JetBrains Mono", "Andale Mono", monospace;
   --font-title: var(--font-text);
   --file-line-width: 900px;
   --file-margins: 32px 40px;
-  --line-height-normal: 1.85;
+  --line-height-normal: 1.6;
   --line-height-headings: 1.5;
   --heading-spacing: 1.8em;
   --h1-size: 1.8em;
@@ -230,10 +249,16 @@ body:where(.nf-active) {
 /* The reading surface has its own rhythm. Leave controls, modal dialogs
  * and CodeMirror widgets at their native line heights. */
 body.nf-active .workspace-leaf-content[data-type="markdown"] {
-  --nf-reading-line: 1.45;
-  --link-decoration: none;
-  --link-external-decoration: none;
+  --nf-reading-line: 1.6;
+  --line-height-normal: var(--nf-reading-line);
+  --blockquote-border-thickness: 2px;
+  --blockquote-border-color: color-mix(in srgb, var(--tp-quote-border) 68%, transparent);
+  --blockquote-background-color: transparent;
+  --blockquote-color: var(--tp-quote-text);
+  --blockquote-font-style: normal;
+  --blockquote-style: normal;
   --bold-weight: 700;
+  --h1-weight: 600;
   --h1-line-height: 1.5;
   --h2-line-height: 1.5;
   --h3-line-height: 1.5;
@@ -248,20 +273,37 @@ body.nf-active .workspace-leaf-content[data-type="markdown"] {
 }
 body.nf-active.theme-light .workspace-leaf-content[data-type="markdown"] {
   --bold-color: color-mix(in srgb, var(--text-normal) 85%, #000);
-  --nf-link-in: color-mix(in srgb, var(--link-color, #365c78) 45%, #2e5c82);
-  --nf-link-ext: #8c5c32;
+  --nf-link-in: var(--link-color, #455664);
+  --nf-link-ext: #845832;
   --nf-code-ink: color-mix(in srgb, var(--text-normal) 72%, #1d4e56);
-  --nf-code-bg: color-mix(in srgb, var(--text-normal) 6.5%, transparent);
+  --nf-code-bg: color-mix(in srgb, var(--text-normal) 6%, transparent);
+  --nf-mark-bg: color-mix(in srgb, #d4a64a 22%, transparent);
 }
 body.nf-active.theme-dark .workspace-leaf-content[data-type="markdown"] {
   --bold-color: color-mix(in srgb, var(--text-normal) 88%, #fff);
-  --nf-link-in: color-mix(in srgb, var(--link-color, #82b0d4) 55%, #7ab0dc);
-  --nf-link-ext: #d4a26c;
+  --nf-link-in: var(--link-color, #93aec2);
+  --nf-link-ext: #cfa57a;
   --nf-code-ink: color-mix(in srgb, var(--text-normal) 74%, #9ad2e6);
-  --nf-code-bg: color-mix(in srgb, var(--text-normal) 9%, transparent);
+  --nf-code-bg: color-mix(in srgb, var(--text-normal) 8.5%, transparent);
+  --nf-mark-bg: color-mix(in srgb, #c89a4b 24%, transparent);
 }
 body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(sup, sub) {
   line-height: 0;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(.markdown-rendered del, .markdown-source-view.mod-cm6 .cm-strikethrough) {
+  color: var(--text-faint);
+  text-decoration-color: color-mix(in srgb, var(--text-faint) 75%, transparent);
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] kbd {
+  font-family: var(--font-monospace);
+  font-size: 0.8em;
+  line-height: 1.4;
+  padding: 0.08em 0.42em;
+  border-radius: 4px;
+  background-color: var(--tp-quote-bg);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: inset 0 -1px 0 var(--background-modifier-border);
+  color: var(--text-normal);
 }
 
 /* Phase 2 · Unified paper-style prose elements: code, callouts, checkboxes, hr. */
@@ -274,9 +316,9 @@ body.nf-active.nf-proseCodeBlock .workspace-leaf-content[data-type="markdown"] {
 }
 body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre {
   background-color: var(--code-background);
-  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 84%, transparent);
   border-radius: 6px;
-  padding: 0.85em 1.1em;
+  padding: 0.9em 1.15em;
   line-height: 1.6;
 }
 body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-rendered pre > button.copy-code-button {
@@ -287,19 +329,26 @@ body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type
   opacity: 1;
 }
 body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock {
+  --code-border-width: 1px;
+  --code-border-color: color-mix(in srgb, var(--background-modifier-border) 84%, transparent);
   background-color: var(--code-background);
-  border-inline: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
+  border-inline: 1px solid color-mix(in srgb, var(--background-modifier-border) 84%, transparent);
+  padding-inline: 1em;
   line-height: 1.6;
 }
-body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin {
-  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin,
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin-bg {
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 84%, transparent);
   border-start-start-radius: 6px;
   border-start-end-radius: 6px;
+  padding-top: 0.45em;
 }
-body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end {
-  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 78%, transparent);
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end,
+body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end-bg {
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 84%, transparent);
   border-end-start-radius: 6px;
   border-end-end-radius: 6px;
+  padding-bottom: 0.45em;
 }
 body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .code-block-flair {
   font-family: var(--font-monospace);
@@ -315,7 +364,7 @@ body:where(.nf-active):not(.nf-proseCodeBlock) .workspace-leaf-content[data-type
 }
 body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :not(pre) > code,
 body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
-  font-family: var(--font-monospace-override), Consolas, "Andale Mono", var(--font-text), monospace;
+  font-family: var(--font-monospace), var(--font-text);
   font-size: 0.88em;
   background-color: var(--nf-code-bg);
   border: 0;
@@ -333,110 +382,177 @@ body:where(.nf-active):not(.nf-proseInlineCode) .workspace-leaf-content[data-typ
   margin-inline: 0.06em;
 }
 
-/* Soft shadowless pill links (internal / unresolved / external) across Reading & Live Preview.
- * Only match resolved clickable links in CM6 (.cm-underline / a); bare [0]/[&1] placeholders stay plain text. */
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved),
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link > .cm-underline, .cm-link.cm-underline):not(.cm-formatting) {
+/* Subtle watercolor bottom-track links (internal / unresolved / external) across Reading & Live Preview.
+ * Keeps background transparent at rest so inline code retains sole ownership of tinted code pills.
+ * Only match resolved clickable links in CM6 (.cm-underline); bare [0]/[&1] placeholders stay plain text. */
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] {
+  --link-decoration: none;
+  --link-decoration-hover: none;
+  --link-external-decoration: none;
+  --link-external-decoration-hover: none;
+  --link-external-color: var(--nf-link-ext);
+  --link-external-color-hover: var(--nf-link-ext);
+  --link-unresolved-color: var(--text-faint);
+  --link-unresolved-opacity: 0.88;
+}
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved),
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .cm-underline,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.cm-underline:not(.cm-formatting) {
   color: var(--nf-link-in);
-  background-color: color-mix(in srgb, var(--nf-link-in) 8%, transparent);
-  padding: 0.05em 0.34em;
-  border-radius: 4px;
+  background-color: transparent;
+  border-bottom: 2px solid color-mix(in srgb, var(--nf-link-in) 22%, transparent);
+  padding: 0 1px 1px;
+  border-radius: 2px 2px 0 0;
   text-decoration: none;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved) {
-  margin-inline: 0.08em;
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved),
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .cm-underline,
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.cm-underline:not(.cm-formatting) {
+  border-bottom-color: color-mix(in srgb, var(--nf-link-in) 34%, transparent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):hover,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-hmd-internal-link:not(.is-unresolved), .cm-link > .cm-underline, .cm-link.cm-underline):not(.cm-formatting):hover {
-  background-color: color-mix(in srgb, var(--nf-link-in) 15%, transparent);
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link:not(.is-unresolved):hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .cm-underline:hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.cm-underline:not(.cm-formatting):hover {
+  background-color: color-mix(in srgb, var(--nf-link-in) 8%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--nf-link-in) 58%, transparent);
+  text-decoration: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):not(.cm-underline) {
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link {
+  background-color: transparent;
+  padding: 0;
+}
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting):not(.cm-underline) {
   color: var(--text-normal);
   background-color: transparent;
+  border-bottom: 0;
   padding: 0;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .cm-underline {
-  color: inherit;
+/* Unresolved links override .cm-underline regardless of CM6 mark nesting order (no double dotted lines). */
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .is-unresolved {
+  border-bottom: 0;
   background-color: transparent;
-  padding: 0;
+}
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link.is-unresolved,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .is-unresolved .cm-underline,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link .is-unresolved.cm-underline,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.is-unresolved .cm-underline,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.is-unresolved.cm-underline {
+  color: var(--text-faint);
+  opacity: 0.88;
+  background-color: transparent;
+  border: 0;
+  border-bottom: 1.5px dotted color-mix(in srgb, var(--text-faint) 62%, transparent);
+  padding: 0 1px 1px;
+  border-radius: 0;
   text-decoration: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link.is-unresolved,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.is-unresolved:not(.cm-formatting) {
-  color: var(--nf-link-in);
-  opacity: 0.62;
-  background-color: transparent;
-  border: 1px dashed color-mix(in srgb, var(--nf-link-in) 42%, transparent);
-  padding: 0.02em 0.3em;
-  border-radius: 4px;
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.internal-link.is-unresolved:hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .is-unresolved .cm-underline:hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hmd-internal-link.is-unresolved .cm-underline:hover {
+  color: var(--text-muted);
+  opacity: 1;
+  border-bottom-color: color-mix(in srgb, var(--text-muted) 75%, transparent);
+  background-color: color-mix(in srgb, var(--text-faint) 7%, transparent);
   text-decoration: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting) > :is(a[href^="http"], a[target="_blank"]) {
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url) .cm-underline:not(.cm-formatting),
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url).cm-underline:not(.cm-formatting),
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-underline :is(.cm-link, .cm-url):not(.cm-formatting) {
   color: var(--nf-link-ext);
-  background-color: color-mix(in srgb, var(--nf-link-ext) 9%, transparent);
-  padding: 0.05em 0.34em;
-  border-radius: 4px;
+  background-color: transparent;
+  border-bottom: 2px solid color-mix(in srgb, var(--nf-link-ext) 24%, transparent);
+  padding: 0 1px 1px;
+  padding-inline-end: 1px;
+  border-radius: 2px 2px 0 0;
   text-decoration: none;
   background-image: none;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link {
-  margin-inline: 0.08em;
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link,
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url) .cm-underline:not(.cm-formatting),
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url).cm-underline:not(.cm-formatting),
+body.nf-active.theme-dark:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-underline :is(.cm-link, .cm-url):not(.cm-formatting) {
+  border-bottom-color: color-mix(in srgb, var(--nf-link-ext) 35%, transparent);
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link::after {
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link::after {
   content: "↗";
   display: inline-block;
-  font-size: 0.72em;
-  margin-inline-start: 0.18em;
-  opacity: 0.65;
+  font-size: 0.74em;
+  margin-inline-start: 0.16em;
+  opacity: 0.72;
   pointer-events: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:hover,
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link:not(.cm-formatting) > :is(a[href^="http"], a[target="_blank"]):hover {
-  background-color: color-mix(in srgb, var(--nf-link-ext) 16%, transparent);
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.external-link:hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url) .cm-underline:not(.cm-formatting):hover,
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 :is(.cm-link, .cm-url).cm-underline:not(.cm-formatting):hover {
+  background-color: color-mix(in srgb, var(--nf-link-ext) 9%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--nf-link-ext) 60%, transparent);
+  text-decoration: none;
 }
-body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-link + .external-link {
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line span.external-link {
+  display: inline;
+  width: auto;
+  height: auto;
+  padding: 0;
+  padding-inline-end: 0;
+  margin-inline-start: 0.14em;
+  background-image: none;
   color: var(--nf-link-ext);
-  opacity: 0.65;
+  text-decoration: none;
+  opacity: 0.72;
+}
+body.nf-active:not(.nf-proseLinks) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line span.external-link::after {
+  content: "↗";
+  font-size: 0.74em;
+}
+body.nf-active.nf-proseLinks .workspace-leaf-content[data-type="markdown"] {
+  --link-decoration: underline;
+  --link-decoration-hover: underline;
+  --link-external-decoration: underline;
+  --link-external-decoration-hover: underline;
 }
 body:where(.nf-active).theme-light:not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] {
-  --callout-default: 79, 111, 138;
-  --callout-info: 79, 111, 138;
-  --callout-todo: 79, 111, 138;
-  --callout-tip: 68, 108, 88;
-  --callout-success: 68, 108, 88;
-  --callout-abstract: 68, 108, 88;
-  --callout-warning: 154, 109, 56;
-  --callout-question: 154, 109, 56;
-  --callout-fail: 158, 79, 86;
-  --callout-error: 158, 79, 86;
-  --callout-bug: 158, 79, 86;
-  --callout-example: 114, 85, 143;
-  --callout-quote: 103, 108, 109;
+  --callout-default: #4f6f8a;
+  --callout-info: #4f6f8a;
+  --callout-todo: #4f6f8a;
+  --callout-tip: #446c58;
+  --callout-success: #446c58;
+  --callout-summary: #446c58;
+  --callout-abstract: #446c58;
+  --callout-important: #446c58;
+  --callout-warning: #9a6d38;
+  --callout-question: #9a6d38;
+  --callout-fail: #9e4f56;
+  --callout-error: #9e4f56;
+  --callout-bug: #9e4f56;
+  --callout-example: #72558f;
+  --callout-quote: #676c6d;
 }
 body:where(.nf-active).theme-dark:not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] {
-  --callout-default: 124, 163, 196;
-  --callout-info: 124, 163, 196;
-  --callout-todo: 124, 163, 196;
-  --callout-tip: 121, 176, 146;
-  --callout-success: 121, 176, 146;
-  --callout-abstract: 121, 176, 146;
-  --callout-warning: 204, 158, 99;
-  --callout-question: 204, 158, 99;
-  --callout-fail: 207, 122, 130;
-  --callout-error: 207, 122, 130;
-  --callout-bug: 207, 122, 130;
-  --callout-example: 177, 166, 201;
-  --callout-quote: 146, 153, 158;
+  --callout-default: #7ca3c4;
+  --callout-info: #7ca3c4;
+  --callout-todo: #7ca3c4;
+  --callout-tip: #79b092;
+  --callout-success: #79b092;
+  --callout-summary: #79b092;
+  --callout-abstract: #79b092;
+  --callout-important: #79b092;
+  --callout-warning: #cc9e63;
+  --callout-question: #cc9e63;
+  --callout-fail: #cf7a82;
+  --callout-error: #cf7a82;
+  --callout-bug: #cf7a82;
+  --callout-example: #b1a6c9;
+  --callout-quote: #92999e;
 }
 body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .callout,
 body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .callout {
-  background-color: var(--tp-quote-bg);
+  background-color: color-mix(in srgb, var(--tp-quote-bg) 78%, transparent);
   mix-blend-mode: normal;
   border: 0;
-  border-inline-start: 3px solid rgb(var(--callout-color, 79, 92, 101));
+  border-inline-start: 3px solid var(--callout-color, var(--interactive-accent));
   border-radius: 0 6px 6px 0;
   padding: 0.7em 1em;
   box-shadow: none;
@@ -445,8 +561,12 @@ body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="
   font-family: var(--font-interface);
   font-size: 0.88em;
   font-weight: 600;
+  color: var(--callout-color, var(--interactive-accent));
   padding: 0;
   gap: 6px;
+}
+body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-icon .svg-icon {
+  color: var(--callout-color, var(--interactive-accent));
 }
 body:where(.nf-active):not(.nf-proseCallout) .workspace-leaf-content[data-type="markdown"] .callout-content {
   color: var(--text-muted);
@@ -482,14 +602,214 @@ body:where(.nf-active):not(.nf-proseHr) .workspace-leaf-content[data-type="markd
 body:where(.nf-active):not(.nf-proseHr) .workspace-leaf-content[data-type="markdown"] .markdown-rendered hr {
   margin-block: 1.8em;
 }
+/* Paper-toned highlights, soft micro-tinted borderless tags, borderless document-header properties, embeds and footnotes. */
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] {
+  --tag-background: color-mix(in srgb, var(--interactive-accent) 6.5%, transparent);
+  --tag-background-hover: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  --tag-color: var(--text-muted);
+  --tag-color-hover: var(--text-accent);
+  --tag-border-width: 0px;
+  --tag-border-color: transparent;
+  --tag-border-color-hover: transparent;
+  --tag-radius: 4px;
+  --tag-size: 0.84em;
+  --tag-padding-x: 0.46em;
+  --tag-padding-y: 0.14em;
+}
+body.nf-active.theme-dark:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] {
+  --tag-background: color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+  --tag-background-hover: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] :is(.markdown-rendered mark, .markdown-source-view.mod-cm6 .cm-highlight) {
+  background-color: var(--nf-mark-bg);
+  color: var(--text-normal);
+  border-radius: 3px;
+  padding: 0.04em 0.2em;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.tag,
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hashtag {
+  background-color: var(--tag-background);
+  color: var(--tag-color);
+  border: 0;
+  font-family: var(--font-interface);
+  font-size: var(--tag-size);
+  text-decoration: none;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.tag {
+  padding: var(--tag-padding-y) var(--tag-padding-x);
+  border-radius: var(--tag-radius);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hashtag-begin {
+  color: color-mix(in srgb, var(--text-accent) 72%, transparent);
+  border-start-start-radius: var(--tag-radius);
+  border-end-start-radius: var(--tag-radius);
+  padding-inline-start: var(--tag-padding-x);
+  padding-inline-end: 0;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hashtag-end {
+  border-start-end-radius: var(--tag-radius);
+  border-end-end-radius: var(--tag-radius);
+  padding-inline-start: 0;
+  padding-inline-end: var(--tag-padding-x);
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered a.tag:hover {
+  color: var(--tag-color-hover);
+  background-color: var(--tag-background-hover);
+}
+/* Properties A · Borderless document header: top/bottom hairlines, compact rows, hairline pills, quiet add button. */
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-container {
+  --metadata-background: transparent;
+  --metadata-border-width: 0px;
+  --metadata-padding: 0;
+  --metadata-gap: 2px;
+  --metadata-label-width: 7.5em;
+  --metadata-label-font-size: 12.5px;
+  --metadata-label-text-color: var(--text-faint);
+  --metadata-label-background-hover: transparent;
+  --metadata-label-background-active: transparent;
+  --metadata-input-font-size: 13px;
+  --metadata-input-text-color: var(--text-normal);
+  --metadata-input-height: 26px;
+  --metadata-input-padding: 3px 6px;
+  --metadata-input-background-hover: transparent;
+  --metadata-input-background-active: transparent;
+  --metadata-property-padding: 0 2px;
+  --metadata-property-radius: 4px;
+  --metadata-property-radius-hover: 4px;
+  --metadata-property-radius-focus: 4px;
+  --metadata-property-background-hover: color-mix(in srgb, var(--interactive-accent) 4.5%, transparent);
+  --metadata-property-background-active: color-mix(in srgb, var(--interactive-accent) 7%, transparent);
+  --metadata-property-box-shadow-hover: none;
+  --metadata-property-box-shadow-focus: none;
+  --checkbox-size: 14px;
+  /* Obsidian 1.15 maps tags-property pills to --tag-*; override both --pill-* and --tag-* locally. */
+  --pill-background: transparent;
+  --pill-background-hover: color-mix(in srgb, var(--interactive-accent) 7%, transparent);
+  --pill-color: var(--text-muted);
+  --pill-color-hover: var(--text-accent);
+  --pill-color-remove: var(--text-faint);
+  --pill-border-width: 1px;
+  --pill-border-color: color-mix(in srgb, var(--background-modifier-border) 95%, transparent);
+  --pill-border-color-hover: color-mix(in srgb, var(--interactive-accent) 48%, transparent);
+  --pill-radius: 4px;
+  --pill-padding-x: 0.48em;
+  --pill-padding-y: 0.16em;
+  --tag-background: transparent;
+  --tag-background-hover: color-mix(in srgb, var(--interactive-accent) 7%, transparent);
+  --tag-color: var(--text-muted);
+  --tag-color-hover: var(--text-accent);
+  --tag-border-width: 1px;
+  --tag-border-color: color-mix(in srgb, var(--background-modifier-border) 95%, transparent);
+  --tag-border-color-hover: color-mix(in srgb, var(--interactive-accent) 48%, transparent);
+  --tag-radius: 4px;
+  --tag-padding-x: 0.48em;
+  --tag-padding-y: 0.16em;
+  --tag-size: 11.5px;
+  transform: none;
+  background-color: transparent;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 82%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 82%, transparent);
+  border-radius: 0;
+  padding: 0.5em 0 0.55em;
+  margin-bottom: 1.25em;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-properties-heading {
+  margin-bottom: 4px;
+  padding: 0 2px;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-properties-heading:focus::before {
+  box-shadow: none;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-properties-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-faint);
+  letter-spacing: 0.03em;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property {
+  min-height: 26px;
+  padding-block: 1px;
+  border: 0;
+  box-shadow: none;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property:hover {
+  box-shadow: none;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property:is(.has-focus, :focus-within) {
+  box-shadow: none;
+  background-color: var(--metadata-property-background-active);
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property-icon {
+  --icon-size: 13px;
+  color: var(--text-faint);
+  opacity: 0.68;
+  padding: 0;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property-value[data-property-type="tags"] .multi-select-pill {
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-property-value .multi-select-pill-remove-button {
+  color: var(--text-faint);
+  opacity: 0.65;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] input[type="checkbox"].metadata-input-checkbox {
+  margin: 0 6px;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-add-button {
+  margin-top: 2px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+  opacity: 0.38;
+  transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-container:is(:hover, :focus-within) .metadata-add-button {
+  opacity: 0.9;
+}
+body.nf-active:not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .metadata-add-button:hover {
+  color: var(--text-accent);
+  background-color: var(--background-modifier-hover);
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-embed {
+  --embed-background: transparent;
+  --embed-border-start: 1.5px solid var(--background-modifier-border);
+  --embed-padding: 0.15em 0 0.15em 0.95em;
+  background-color: transparent;
+  border: 0;
+  border-inline-start: 1.5px solid var(--background-modifier-border);
+  border-radius: 0;
+  padding: 0;
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-embed-content > :first-child {
+  margin-top: 0;
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-embed-content > :last-child {
+  margin-bottom: 0;
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .footnotes {
+  margin-top: 2em;
+  font-size: 0.86em;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .footnotes hr {
+  margin-block: 0 0.85em;
+}
+body:where(.nf-active):not(.nf-proseMeta) .workspace-leaf-content[data-type="markdown"] .markdown-rendered .footnotes .footnote-backref {
+  color: var(--text-accent);
+  text-decoration: none;
+}
 body:where(.nf-active) :is(.markdown-preview-view, .markdown-source-view.mod-cm6 .cm-content) {
-  line-height: var(--nf-reading-line, 1.45);
+  line-height: var(--nf-reading-line, 1.6);
 }
 body.nf-active :is(.markdown-rendered h1, .markdown-source-view.mod-cm6 .HyperMD-header-1) {
   text-align: center;
 }
 body.nf-active :is(.markdown-rendered h1, .HyperMD-header-1 .cm-header-1) {
-  padding-bottom: 7px;
+  padding-bottom: 10px;
 }
 body.nf-active .markdown-source-view.mod-cm6 .HyperMD-header {
   line-height: var(--nf-reading-line);
@@ -501,11 +821,33 @@ body.nf-active .markdown-source-view.mod-cm6 .HyperMD-header .cm-header {
 body.nf-active :is(.markdown-rendered :is(h2,h3,h4,h5,h6),.HyperMD-header:not(.HyperMD-header-1)) {
   letter-spacing: -.03em;
 }
-body.nf-active .markdown-reading-view ul { list-style-type: circle; }
-body.nf-active .markdown-rendered table tr > :first-child { border-inline-start-width: 0; }
-body.nf-active .markdown-rendered table tr > :last-child { border-inline-end-width: 0; }
-body.nf-active .markdown-rendered table thead tr:first-child > th { border-top-width: 0; }
-body.nf-active .markdown-rendered table tbody tr:last-child > td { border-bottom-width: 0; }
+/* List rhythm: airy sibling spacing, tighter nested sub-lists, and quiet muted markers. */
+body.nf-active .markdown-reading-view ul { list-style-type: disc; }
+body.nf-active .markdown-reading-view ul ul { list-style-type: circle; }
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :is(ul, ol) > li + li {
+  margin-top: 0.34em;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :is(ul, ol) li > :is(ul, ol) {
+  margin-top: 0.24em;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered :is(ul, ol) > li::marker {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-rendered ol > li::marker {
+  font-family: var(--font-interface);
+  font-size: 0.9em;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-list-line {
+  padding-block: 0.14em;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-formatting-list {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .list-bullet::after {
+  background-color: var(--text-faint);
+}
 
 /* Quiet tabs and status; no paper-card shadows or decorative panels. */
 :where(body.nf-active) .mod-root .workspace-tab-header-container {
@@ -513,7 +855,7 @@ body.nf-active .markdown-rendered table tbody tr:last-child > td { border-bottom
 }
 :where(body.nf-active) .mod-root .workspace-tab-header.is-active {
   border-radius: 0;
-  box-shadow: inset 0 -2px var(--interactive-accent);
+  box-shadow: none;
 }
 :where(body.nf-active) .workspace-tab-header-inner-title,
 :where(body.nf-active) .nav-file-title-content,
@@ -530,10 +872,10 @@ body.nf-active .markdown-rendered table tbody tr:last-child > td { border-bottom
 :where(body.nf-active) .mod-root .view-header {
   background: var(--background-primary);
   border-bottom: 0;
-  padding-inline: max(40px, calc((100% - var(--file-line-width)) / 2));
+  padding-inline: 10px;
 }
-:where(body.nf-active.nf-line-numbers) .mod-root .workspace-leaf-content[data-type="markdown"][data-mode="source"] > .view-header {
-  padding-inline-start: max(40px, calc((100% - var(--file-line-width)) / 2 + 28px));
+:where(body.nf-active) .mod-root .view-header-nav-buttons {
+  margin-inline-start: -8px;
 }
 :where(body.nf-active) .view-header-title-container {
   font-size: 12px;
@@ -547,74 +889,112 @@ body.nf-active .markdown-rendered table tbody tr:last-child > td { border-bottom
   opacity: 0.72;
 }
 
-/* Label the native sidebar buttons; retain their original click handlers. */
-:where(body.nf-active) .sidebar-toggle-button {
-  min-width: 76px;
-  flex-shrink: 0;
-}
-:where(body.nf-active) .sidebar-toggle-button .clickable-icon {
-  width: auto;
-  white-space: nowrap;
-  gap: 7px;
-  padding: 6px 10px;
-  border-radius: 4px;
-}
-:where(body.nf-active) .sidebar-toggle-button .clickable-icon::after {
-  font: 13px/1.4 var(--font-interface);
-  pointer-events: none;
-}
-:where(body.nf-active) .sidebar-toggle-button.mod-left .clickable-icon::after { content: "文件"; }
-:where(body.nf-active) .sidebar-toggle-button.mod-right .clickable-icon::after { content: "目录"; }
-
-/* Keep the genuine reading/editing action rather than a mock toolbar. */
+/* Keep the genuine reading/editing action in both Chinese and English Obsidian. */
 :where(body.nf-active) .view-action[aria-label*="切换至阅读视图"],
-:where(body.nf-active) .view-action[aria-label*="切换至编辑视图"] {
+:where(body.nf-active) .view-action[aria-label*="切换至编辑视图"],
+:where(body.nf-active) .view-action[aria-label*="Click to read"],
+:where(body.nf-active) .view-action[aria-label*="Click to edit"] {
   width: auto;
   gap: 6px;
   padding-inline: 8px;
 }
 :where(body.nf-active) .view-action[aria-label*="切换至阅读视图"]::after { content: "阅读"; }
 :where(body.nf-active) .view-action[aria-label*="切换至编辑视图"]::after { content: "编辑"; }
-:where(body.nf-active) .view-action[aria-label*="切换至"]::after {
+:where(body.nf-active) .view-action[aria-label*="Click to read"]::after { content: "Read"; }
+:where(body.nf-active) .view-action[aria-label*="Click to edit"]::after { content: "Edit"; }
+:where(body.nf-active) .view-action:is([aria-label*="切换至"], [aria-label*="Click to read"], [aria-label*="Click to edit"])::after {
   font: 12px/1.4 var(--font-interface);
   pointer-events: none;
 }
 
-/* Table A · Header weight hierarchy, unfilled cells and thin inner lines.
- * Native border-width variables keep outer edges open. Preserve horizontal
- * scrolling, cell selection and editing handles; CM owns wrapper padding.
+/* Table B · Three-line table with light tinted interface-font header:
+ * full reading-column width, zero vertical/outer borders across both Reading View and CM6 .cm-table-widget,
+ * crisp 1.5px top/header/bottom rules, and comfortable cell spacing.
  */
-body:where(.nf-active) .markdown-rendered table,
-body:where(.nf-active) .markdown-source-view.mod-cm6 table {
-  --table-header-background: transparent;
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget .table-wrapper {
+  width: 100%;
+  min-width: fit-content;
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered table,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget table {
+  --table-background: transparent;
+  --table-header-background: color-mix(in srgb, var(--tp-quote-bg) 75%, transparent);
+  --table-header-background-hover: color-mix(in srgb, var(--tp-quote-bg) 75%, transparent);
+  --table-header-font: var(--font-interface);
+  --table-header-size: 0.8em;
+  --table-header-weight: 600;
+  --table-header-color: var(--text-muted);
+  --table-text-size: 0.88em;
+  --table-line-height: 1.65;
   --table-column-alt-background: transparent;
   --table-row-alt-background: transparent;
-  --table-row-background-hover: transparent;
-  --table-header-weight: 700;
-  font-size: 15.5px;
+  --table-row-background-hover: color-mix(in srgb, var(--tp-quote-bg) 42%, transparent);
+  /* Explicitly zero all derived border widths so body-resolved 1px defaults never leak onto outer edges. */
+  --table-border-width: 0px;
+  --table-header-border-width: 0px;
+  --table-column-first-border-width: 0px;
+  --table-column-last-border-width: 0px;
+  --table-row-last-border-width: 0px;
+  width: 100%;
+  border: 0;
+  border-collapse: collapse;
   line-height: 1.65;
   font-variant-numeric: tabular-nums;
 }
-body:where(.nf-active) .markdown-rendered :is(th, td),
-body:where(.nf-active) .markdown-rendered thead tr > th,
-body:where(.nf-active) .markdown-source-view.mod-cm6 :is(th, td) {
-  border-inline-color: var(--table-border-color);
-  border-block-color: var(--table-border-color);
+body.nf-active.theme-dark .workspace-leaf-content[data-type="markdown"] .markdown-rendered table,
+body.nf-active.theme-dark .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget table {
+  --table-header-background: color-mix(in srgb, var(--tp-quote-bg) 82%, transparent);
+  --table-header-background-hover: color-mix(in srgb, var(--tp-quote-bg) 82%, transparent);
 }
-body:where(.nf-active) .markdown-rendered th,
-body:where(.nf-active) .markdown-source-view.mod-cm6 th {
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered :is(th, td),
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget :is(th, td) {
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--table-border-color) 76%, transparent);
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered td,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget td {
+  font-size: var(--table-text-size);
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered th,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget th {
   background-color: var(--table-header-background);
-  color: var(--text-normal);
-  font-weight: 700;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: var(--table-header-size);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
-body:where(.nf-active) .markdown-reading-view .markdown-rendered :is(th, td) {
-  padding: 5px 10px;
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget th :is(.table-cell-wrapper, .cm-scroller, .cm-content, .cm-line) {
+  font-family: var(--font-interface);
+  font-weight: 600;
+  color: var(--text-muted);
 }
-body:where(.nf-active) .markdown-source-view.mod-cm6 .cm-table-widget .table-cell-wrapper {
-  padding: 5px 10px;
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered thead tr:first-child > th,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget thead tr:first-child > th {
+  border-top: 1.5px solid color-mix(in srgb, var(--text-muted) 68%, transparent);
 }
-body:where(.nf-active) .markdown-rendered tbody tr:hover,
-body:where(.nf-active) .markdown-source-view.mod-cm6 tbody tr:hover {
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered thead tr:last-child > th,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget thead tr:last-child > th {
+  border-bottom: 1.5px solid color-mix(in srgb, var(--text-muted) 68%, transparent);
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered tbody tr:last-child > td,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget tbody tr:last-child > td {
+  border-bottom: 1.5px solid color-mix(in srgb, var(--text-muted) 68%, transparent);
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered :is(th, td):first-child,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget :is(th, td):first-child {
+  min-width: 7.5em;
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-reading-view .markdown-rendered :is(th, td) {
+  padding: 8px 12px;
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget .table-cell-wrapper {
+  padding: 8px 12px;
+}
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-rendered tbody tr:hover,
+body.nf-active .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget tbody tr:hover {
   background-color: var(--table-row-background-hover);
 }
 
@@ -624,16 +1004,16 @@ body:where(.nf-active) .markdown-source-view.mod-cm6 tbody tr:hover {
  * DOM mutations, observers or plugin are needed for the position marker.
  */
 body:where(.nf-active).theme-light {
-  --tp-nav-rail: #dfe2e8;
-  --tp-nav-text: #687260;
-  --tp-nav-current: #315541;
-  --tp-nav-hover: #3e5d42;
+  --tp-nav-rail: #dfdfdc;
+  --tp-nav-text: #5e6266;
+  --tp-nav-current: #455664;
+  --tp-nav-hover: #32404c;
 }
 body:where(.nf-active).theme-dark {
-  --tp-nav-rail: #33393e;
-  --tp-nav-text: #92999e;
-  --tp-nav-current: #8da6b8;
-  --tp-nav-hover: #b4c8d6;
+  --tp-nav-rail: #31363c;
+  --tp-nav-text: #9299a0;
+  --tp-nav-current: #93aec2;
+  --tp-nav-hover: #b8cddb;
 }
 
 :where(body.nf-active) .workspace-leaf-content:is([data-type="file-explorer"], [data-type="outline"]) {
@@ -758,6 +1138,7 @@ body.tp-toolbar-enabled .tp-global-bar {
   flex: 0 0 44px;
   min-height: 44px;
   background: var(--background-primary);
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent);
   color: var(--text-muted);
   -webkit-app-region: drag;
 }
@@ -876,57 +1257,210 @@ body.tp-toolbar-enabled .workspace-tab-header-container.tp-unified-tabs {
   height: 44px;
   padding: 0;
   border: 0;
+  align-items: center;
   background: transparent;
   --tab-width: var(--tp-tab-width, 240px);
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-container-inner {
-  padding: 4px 0;
-  gap: 10px;
+/* Top tab bar Option A · Flush bookmark underline:
+ * content-hugging tab width (no dead 240px voids), zero floating bottom gap,
+ * inset 2px accent indicator flush with header bottom border, and centered + / list controls. */
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) > .workspace-tab-header-container {
+  align-items: center;
 }
-body.tp-toolbar-enabled .mod-root .workspace-tabs:not(.mod-stacked) > .workspace-tab-header-container > .workspace-tab-header-container-inner {
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) > .workspace-tab-header-container > .workspace-tab-header-container-inner {
   /* Native clip hides the current tab when our minimum title width no
    * longer fits. Let this strip alone scroll without moving the note. */
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 2px;
+  align-items: stretch;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right,
+    rgba(0,0,0,var(--tp-tab-fade-left,1)) 0,
+    #000 16px,
+    #000 calc(100% - 16px),
+    rgba(0,0,0,var(--tp-tab-fade-right,1)) 100%);
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header {
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) > .workspace-tab-header-container > .workspace-tab-header-container-inner::-webkit-scrollbar {
+  display: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header {
+  /* Native container-type: inline-size zeros intrinsic width and collapses auto-width tabs to min-width. */
+  position: relative;
+  container-type: normal;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 72px;
   max-width: var(--tp-tab-width, 240px);
+  height: 100%;
   padding: 0;
+  margin: 0;
+  border: 0;
   border-radius: 0;
+  display: flex;
+  align-items: center;
   background: transparent;
   box-shadow: none;
   -webkit-app-region: no-drag;
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header::before,
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header::after,
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner::after { display: none; }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header.is-active {
-  box-shadow: inset 0 -1px var(--interactive-accent);
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header::before,
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(.is-active)::after {
+  display: none;
+  box-shadow: none;
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner { padding: 0 8px; gap: 6px; }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-title {
-  font: 400 12.5px/1.5 var(--font-interface);
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(.is-active):hover {
+  background: transparent;
+  box-shadow: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header.is-active::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 0;
+  width: auto;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  clip-path: none;
+  box-shadow: none;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header-inner {
+  width: 100%;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  align-items: center;
+  justify-content: flex-start;
+  transition: background-color 120ms ease;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner {
+  background: var(--background-modifier-hover);
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header .workspace-tab-header-inner::after {
+  display: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(:last-child) .workspace-tab-header-inner::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset-inline-end: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 12px;
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--text-faint) 28%, transparent);
+  pointer-events: none;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header-inner-title {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  font: 400 12.5px/1.4 var(--font-interface);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 120ms ease;
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header.is-active .workspace-tab-header-inner-title {
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner-title {
+  color: var(--text-normal);
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header.is-active .workspace-tab-header-inner-title {
   color: var(--tp-nav-current);
   font-weight: 600;
 }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-icon { display: none; }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header-inner-close-button { opacity: 0; }
-body.tp-toolbar-enabled :is(.tp-tab-slot,.mod-root) .workspace-tab-header:is(:hover,:focus-within,.is-active) .workspace-tab-header-inner-close-button { opacity: .65; }
-body.tp-toolbar-enabled .tp-pane-header { display: flex; align-items: center; flex-wrap: nowrap; flex-shrink: 0; height: 36px; min-height: 36px; min-width: 0; gap: 1px; padding: 0 12px; border: 0; overflow-x: auto; }
-body.tp-toolbar-enabled .tp-pane-header > .workspace-tab-header-container-inner { min-width: 0; flex: 1 1 auto; gap: 2px; }
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header[data-type="markdown"] .workspace-tab-header-inner-icon { display: none; }
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header-inner-icon { opacity: 0.65; }
+body.tp-toolbar-enabled .workspace .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container .workspace-tab-header .workspace-tab-header-inner-close-button {
+  display: flex;
+  position: static;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease, background-color 110ms ease;
+}
+body.tp-toolbar-enabled .workspace .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container .workspace-tab-header:is(:hover,:focus-within,.is-active) .workspace-tab-header-inner-close-button {
+  opacity: 0.62;
+  pointer-events: auto;
+}
+body.tp-toolbar-enabled .workspace .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container .workspace-tab-header .workspace-tab-header-inner-close-button:hover {
+  opacity: 1;
+  background: var(--background-modifier-hover);
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0;
+  margin-inline: 2px 0;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) .clickable-icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) .clickable-icon:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+body.tp-toolbar-enabled .tp-pane-header { display: flex; align-items: center; flex-wrap: nowrap; flex-shrink: 0; height: 36px; min-height: 36px; min-width: 0; gap: 2px; padding: 0 12px; border: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+body.tp-toolbar-enabled .tp-pane-header::-webkit-scrollbar,
+body.tp-toolbar-enabled .tp-pane-header > .workspace-tab-header-container-inner::-webkit-scrollbar { display: none; }
+body.tp-toolbar-enabled .tp-pane-header > .workspace-tab-header-container-inner { min-width: 0; flex: 1 1 auto; height: 100%; margin: 0; padding: 0; gap: 2px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header {
   position: relative;
-  border-radius: 4px;
-  opacity: 0.6;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.62;
   transition: opacity 120ms ease, background-color 120ms ease;
+}
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header::before,
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header:not(.is-active)::after {
+  display: none;
+}
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header .workspace-tab-header-inner {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  justify-content: center;
+}
+body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header .workspace-tab-header-inner-icon svg,
+body.tp-toolbar-enabled .tp-pane-header .tp-panel-tools .tp-ui-button svg {
+  width: 15px;
+  height: 15px;
 }
 body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header:hover {
   opacity: 0.95;
@@ -935,15 +1469,17 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .t
 body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header.is-active {
   opacity: 1;
   color: var(--text-normal);
-  background: color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+  background: color-mix(in srgb, var(--interactive-accent) 9%, transparent);
 }
 body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header.is-active::after {
   content: "";
   position: absolute;
-  inset-inline: 7px;
+  inset-inline: 6px;
   bottom: 2px;
+  width: auto;
   height: 2px;
   border-radius: 1px;
+  box-shadow: none;
   background: var(--interactive-accent);
   pointer-events: none;
 }
@@ -982,16 +1518,33 @@ body.tp-toolbar-enabled .tp-tab-slot :is(.workspace-tab-header-new-tab,.workspac
 }
 
 /* D2: one compact pane row; native controls stay in their owning views. */
-body.tp-toolbar-enabled .tp-panel-tools { display: flex; align-items: center; flex: 0 0 auto; gap: 0; margin-left: auto; }
+body.tp-toolbar-enabled .tp-panel-tools { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; margin-left: auto; }
 body.tp-toolbar-enabled .tp-panel-tools:not(:empty)::before {
   content: "";
   width: 1px;
   height: 14px;
   margin-inline: 4px 6px;
-  background: var(--background-modifier-border);
+  background: color-mix(in srgb, var(--background-modifier-border) 82%, transparent);
   flex: 0 0 auto;
 }
-body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button { min-width: 28px; padding-inline: 4px; gap: 2px; }
+body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  gap: 0;
+  border-radius: 5px;
+  opacity: 0.62;
+  transition: opacity 140ms ease, background-color 120ms ease, color 120ms ease;
+}
+body.tp-toolbar-enabled .tp-pane-header:is(:hover, :focus-within) .tp-panel-tools .tp-ui-button,
+body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-expanded="true"]) {
+  opacity: 1;
+}
+body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+}
 body.tp-toolbar-enabled .tp-vault-button { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
 body.tp-toolbar-enabled .tp-vault-button > span:first-child { flex: 0 0 auto; order: 1; }
 body.tp-toolbar-enabled .tp-vault-button > span:last-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1003,7 +1556,7 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .w
 }
 
 @media (max-width: 600px) {
-  body.tp-toolbar-enabled .tp-global-bar { grid-template-columns: minmax(52px, min(22vw, 110px)) minmax(0, 1fr) 150px; }
+  body.tp-toolbar-enabled .tp-global-bar { grid-template-columns: minmax(52px, min(22vw, 110px)) minmax(0, 1fr) minmax(120px, auto); }
   body.tp-toolbar-enabled .tp-global-left,
   body.tp-toolbar-enabled .tp-global-right { padding-inline: 4px; gap: 0; }
   body.tp-toolbar-enabled .tp-global-right .tp-ui-button { padding-inline: 4px; }
@@ -1171,9 +1724,17 @@ body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .b
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode :is(.titlebar,.tp-global-bar,.status-bar,.workspace-ribbon,.mod-left-split),
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode:not(.tp-focus-outline) .mod-right-split,
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .workspace-tab-header-container,
-body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .tp-focus-leaf :is(.view-header,.inline-title,.metadata-container,.metadata-properties-heading,.embedded-backlinks,.cm-gutters),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .tp-focus-leaf :is(.view-header,.metadata-container,.metadata-properties-heading,.embedded-backlinks,.cm-gutters),
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode:not(.tp-focus-show-title) .tp-focus-leaf .inline-title,
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-root .workspace-leaf-resize-handle {
   display: none;
+}
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-show-title .tp-focus-leaf .inline-title {
+  margin-top: 1.2em;
+  text-align: center;
+}
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-show-title.nf-headingH1Center .tp-focus-leaf .inline-title {
+  text-align: start;
 }
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .app-container {
   position: fixed;
@@ -1267,6 +1828,26 @@ body.tp-toolbar-enabled.tp-focus-mode .tp-focus-toast {
   white-space: nowrap;
   pointer-events: none;
   transition: opacity 180ms ease;
+}
+body.tp-toolbar-enabled.tp-focus-mode .tp-focus-wordcount {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  z-index: 24;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background-secondary) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 65%, transparent);
+  color: var(--text-faint);
+  font: 11px/1.4 var(--font-interface);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+  transition: opacity 160ms ease, color 160ms ease;
+  user-select: none;
+}
+body.tp-toolbar-enabled.tp-focus-mode .tp-focus-wordcount:hover {
+  opacity: 0.92;
+  color: var(--text-muted);
 }
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-typewriter .tp-focus-leaf :is(.cm-sizer, .markdown-preview-sizer) {
   padding-block: 42vh;

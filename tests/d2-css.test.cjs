@@ -4,10 +4,28 @@ const css=fs.readFileSync(path.join(__dirname,'../styles/appearance.css'),'utf8'
 const cleanCss=css.replace(/\/\*[\s\S]*?\*\//g,'');
 function rule(selector){return [...cleanCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].trim()===selector).map(m=>m[2]).join('\n');}
 test('D2 sidebar chrome stays in a 36px single row with active tab indicator and tool divider',()=>{
-  const header=rule('body.tp-toolbar-enabled .tp-pane-header');assert.match(header,/min-height:\s*36px/);assert.match(header,/flex-wrap:\s*nowrap/);assert.match(header,/overflow-x:\s*auto/);
+  const header=rule('body.tp-toolbar-enabled .tp-pane-header');assert.match(header,/min-height:\s*36px/);assert.match(header,/flex-wrap:\s*nowrap/);assert.match(header,/overflow-x:\s*auto/);assert.match(header,/overflow-y:\s*hidden/);assert.match(header,/scrollbar-width:\s*none/);
   assert.match(rule('body.tp-toolbar-enabled .tp-panel-tools'),/flex:\s*0 0 auto/);
   assert.match(rule('body.tp-toolbar-enabled .tp-panel-tools:not(:empty)::before'),/width:\s*1px/);
+  assert.match(rule('body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button'),/width:\s*26px/);
+  assert.match(rule('body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button'),/opacity:\s*0\.62/);
+  assert.match(rule('body.tp-toolbar-enabled .tp-panel-tools .tp-ui-button:is([aria-pressed="true"], [aria-expanded="true"])'),/color:\s*var\(--text-accent\)/);
+  assert.match(rule('body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header'),/width:\s*26px/);
   assert.match(rule('body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .tp-pane-header .workspace-tab-header.is-active::after'),/height:\s*2px/);
+  const topTab=rule('body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header');
+  assert.match(topTab,/container-type:\s*normal/);
+  assert.match(topTab,/flex:\s*0 0 auto/);
+  assert.match(topTab,/width:\s*auto/);
+  const topActiveBar=rule('body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header.is-active::after');
+  assert.match(topActiveBar,/bottom:\s*0/);
+  assert.match(topActiveBar,/height:\s*2px/);
+  assert.match(topActiveBar,/clip-path:\s*none/);
+  const topTabSep=rule('body.tp-toolbar-enabled .workspace-split.mod-root .workspace-tab-header-container .workspace-tab-header:not(:last-child) .workspace-tab-header-inner::after');
+  assert.match(topTabSep,/opacity:\s*1/);
+  assert.match(topTabSep,/width:\s*1px/);
+  const topCloseBtn=rule('body.tp-toolbar-enabled .workspace .workspace-split.mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container .workspace-tab-header .workspace-tab-header-inner-close-button');
+  assert.match(topCloseBtn,/display:\s*flex/);
+  assert.match(topCloseBtn,/flex:\s*0 0 auto/);
   assert.match(rule('body.tp-toolbar-enabled .workspace-split:is(.mod-left-split,.mod-right-split) .workspace-leaf-content:not(.tp-compact-navigation):not([data-type="niflheim-recent-documents"])'),/border-top:/);
   assert.doesNotMatch(css,/\.tp-pane-picker\b|\.tp-pane-native-tabs\b/);
 });
@@ -24,18 +42,35 @@ test('Phase 1 polish removes click dotted ring, normalizes sup/sub, strengthens 
   assert.match(rule('body.nf-active.theme-light .workspace-leaf-content[data-type="markdown"]'),/--bold-color:/);
   assert.match(rule('body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(sup, sub)'),/line-height:\s*0/);
   assert.match(rule(':where(body.nf-active) .status-bar'),/border:\s*0/);
-  assert.match(rule(':where(body.nf-active.nf-line-numbers) .mod-root .workspace-leaf-content[data-type="markdown"][data-mode="source"] > .view-header'),/padding-inline-start:/);
+  assert.match(rule(':where(body.nf-active) .mod-root .view-header'),/padding-inline:\s*10px/);
+  assert.match(rule(':where(body.nf-active) .mod-root .view-header-nav-buttons'),/margin-inline-start:\s*-8px/);
 });
 test('Phase 2 prose elements, dark base theme and focus hotzone/typewriter rules exist',()=>{
-  assert.match(cleanCss,/body:where\(\.nf-active\)\.theme-dark\s*\{[^}]*--background-primary:\s*#1c1e20/);
+  assert.match(cleanCss,/body:where\(\.nf-active\)\.theme-dark\s*\{[^}]*--background-primary:\s*#1a1c1e/);
   assert.match(cleanCss,/\.markdown-rendered pre\s*\{[^}]*background-color:\s*var\(--code-background\)/);
   assert.match(cleanCss,/\.cm-inline-code:not\(\.cm-formatting\)\s*\{[^}]*border:\s*0/);
   assert.match(cleanCss,/\.cm-inline-code:not\(\.cm-formatting\)\s*\{[^}]*var\(--font-text\)/);
-  assert.match(cleanCss,/a\.internal-link:not\(\.is-unresolved\)[^}]*background-color:\s*color-mix/s);
-  assert.match(cleanCss,/\.cm-link > \.cm-underline/);
+  assert.match(cleanCss,/a\.internal-link:not\(\.is-unresolved\)[^}]*border-bottom:\s*2px solid/s);
+  assert.match(cleanCss,/:is\(\.cm-link,\s*\.cm-url\) \.cm-underline:not\(\.cm-formatting\)/);
   assert.match(cleanCss,/\.cm-link:not\(\.cm-formatting\):not\(\.cm-underline\)[^}]*background-color:\s*transparent/s);
-  assert.match(cleanCss,/a\.internal-link\.is-unresolved[^}]*border:\s*1px dashed/s);
+  assert.match(cleanCss,/a\.internal-link\.is-unresolved[^}]*border-bottom:\s*1\.5px dotted/s);
   assert.match(cleanCss,/a\.external-link::after\s*\{[^}]*content:\s*"↗"/);
+  assert.match(cleanCss,/\.cm-line span\.external-link::after\s*\{[^}]*content:\s*"↗"/);
+  assert.match(cleanCss,/\.workspace-leaf-content\[data-type="markdown"\] kbd\s*\{/);
+  assert.match(cleanCss,/\.cm-strikethrough\)\s*\{[^}]*color:\s*var\(--text-faint\)/s);
+  assert.match(cleanCss,/\.markdown-rendered blockquote\s*\{[^}]*background-color:\s*transparent/s);
+  assert.match(cleanCss,/\.cm-table-widget \.table-wrapper\s*\{[^}]*width:\s*100%/s);
+  assert.match(cleanCss,/\.cm-table-widget table\s*\{[^}]*--table-header-background:\s*color-mix/s);
+  assert.match(cleanCss,/\.cm-table-widget table\s*\{[^}]*--table-column-first-border-width:\s*0px/s);
+  assert.match(cleanCss,/\.cm-table-widget th :is\(\.table-cell-wrapper, \.cm-scroller, \.cm-content, \.cm-line\)\s*\{[^}]*font-family:\s*var\(--font-interface\)/s);
+  assert.match(cleanCss,/\.cm-table-widget thead tr:first-child > th\s*\{[^}]*border-top:\s*1\.5px solid/s);
+  assert.match(cleanCss,/\.metadata-container\s*\{[^}]*--metadata-property-box-shadow-hover:\s*none/s);
+  assert.match(cleanCss,/\.metadata-container\s*\{[^}]*--metadata-property-box-shadow-focus:\s*none/s);
+  assert.match(cleanCss,/\.metadata-container\s*\{[^}]*--tag-background:\s*transparent/s);
+  assert.match(cleanCss,/--tag-background:\s*color-mix/);
+  assert.match(cleanCss,/--callout-default:\s*#4f6f8a/);
+  assert.match(cleanCss,/\.markdown-embed\s*\{[^}]*background-color:\s*transparent/s);
+  assert.match(cleanCss,/\.markdown-rendered \.footnotes\s*\{[^}]*font-size:\s*0\.86em/s);
   assert.doesNotMatch(cleanCss,/!important\b/);
   assert.doesNotMatch(cleanCss,/:has\(/);
   assert.match(cleanCss,/\.callout\s*\{[^}]*mix-blend-mode:\s*normal/);
@@ -44,9 +79,18 @@ test('Phase 2 prose elements, dark base theme and focus hotzone/typewriter rules
   assert.match(cleanCss,/\.HyperMD-codeblock\s*\{[^}]*border-inline:\s*1px solid/);
   assert.match(cleanCss,/input\[type="checkbox"\]\.task-list-item-checkbox\s*\{[^}]*border-radius:\s*4px/);
   assert.match(cleanCss,/\.markdown-rendered hr.*linear-gradient/s);
-  for(const flag of ['nf-proseCodeBlock','nf-proseInlineCode','nf-proseCallout','nf-proseCheckbox','nf-proseHr']){
+  for(const flag of ['nf-proseCodeBlock','nf-proseInlineCode','nf-proseLinks','nf-proseCallout','nf-proseCheckbox','nf-proseHr','nf-proseMeta']){
     assert.match(cleanCss,new RegExp(`:not\\(\\.${flag}\\)`));
   }
+  assert.match(cleanCss,/Click to read.*content:\s*"Read"/s);
+  assert.match(cleanCss,/Click to edit.*content:\s*"Edit"/s);
+  assert.doesNotMatch(cleanCss,/sidebar-toggle-button\.mod-left.*content:\s*"文件"/);
+  assert.match(cleanCss,/--tp-tab-fade-left/);
+  assert.match(cleanCss,/\.tp-focus-wordcount\s*\{/);
+  assert.match(cleanCss,/:not\(\.nf-headingH1Center\)\s+\.markdown-rendered\s+h1::before/);
+  assert.match(cleanCss,/\.markdown-rendered\s+:is\(ul,\s*ol\)\s*>\s*li\s*\+\s*li/);
+  assert.match(cleanCss,/\.markdown-rendered\s+:is\(ul,\s*ol\)\s*>\s*li::marker/);
+  assert.match(cleanCss,/\.cm-formatting-list\s*\{[^}]*color:\s*var\(--text-faint\)/);
   assert.match(cleanCss,/\.tp-focus-hotzone\s*\{/);
   assert.match(cleanCss,/\.tp-focus-trigger\s*\{[^}]*height:\s*24px/);
   assert.match(cleanCss,/\.tp-focus-typewriter\s+\.tp-focus-leaf/);
@@ -54,6 +98,6 @@ test('Phase 2 prose elements, dark base theme and focus hotzone/typewriter rules
 test('D2 vault can shrink and narrow viewport retains direct global controls',()=>{
   assert.match(rule('body.tp-toolbar-enabled .tp-vault-button'),/min-width:\s*0/);
   assert.match(css,/@media\s*\(max-width:\s*600px\)/);
-  assert.match(css,/grid-template-columns:\s*minmax\(52px,\s*min\(22vw,\s*110px\)\)\s*minmax\(0,\s*1fr\)\s*150px/);
+  assert.match(css,/grid-template-columns:\s*minmax\(52px,\s*min\(22vw,\s*110px\)\)\s*minmax\(0,\s*1fr\)\s*minmax\(120px,\s*auto\)/);
   assert.doesNotMatch(css,/\.tp-global-right[^{}]*\{[^{}]*display:\s*none/);
 });

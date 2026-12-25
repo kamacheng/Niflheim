@@ -248,11 +248,13 @@ test('settings header renders plugin version and organizes 4 clean pages with wo
   assert.equal(q('.tp-settings-version')?.textContent, 'v2.5.0');
   assert.equal(tab.activePage, 'colors');
   assert.deepEqual([...tab.panels.keys()], ['colors', 'typography', 'navigation', 'presets']);
-  const previewBtn = q('.nf-preview-mode');
-  assert.ok(previewBtn);
-  const before = previewBtn.textContent;
-  previewBtn.click();
-  assert.notEqual(previewBtn.textContent, before);
+  const pairBadge = q('.nf-preview-pair');
+  assert.ok(pairBadge);
+  assert.equal(q('.nf-preview-mode'), null);
+  const before = pairBadge.textContent;
+  q('[data-scheme-mode="dark"]').click();
+  assert.notEqual(pairBadge.textContent, before);
+  q('[data-scheme-mode="light"]').click();
   // Reset-all lives inside presets page rather than cluttering daily pages.
   assert.equal(q('[data-settings-group="reset-all"]').closest('.tp-settings-panel'), tab.panels.get('presets'));
   // Boolean toggles stay clean without redundant reset buttons.
@@ -262,7 +264,107 @@ test('settings header renders plugin version and organizes 4 clean pages with wo
   assert.equal(q('[data-setting-key="alwaysClose"]'), null);
   assert.ok(q('[data-setting-key="focusDefaultParagraph"]'));
   assert.ok(q('[data-setting-key="focusDefaultTypewriter"]'));
+  assert.ok(q('[data-setting-key="focusShowTitle"]'));
+  assert.ok(q('[data-setting-key="focusWordCount"]'));
   assert.ok(q('[data-setting-key="focusDimOpacity"]'));
   assert.ok(q('[data-setting-key="topbarPins"]'));
+  assert.ok(q('[data-setting-key="recentLimit"]'));
+  assert.ok(q('[data-setting-key="recentIncludeMedia"]'));
   assert.equal(q('[data-settings-group="workspace-tuning"] details').open, false);
+});
+
+test('personal presets support overwrite, rename, swatch cards, and JSON export/import', async t => {
+  const {p, tab, q, button} = ui(t);
+  p.updatePreset = async id => {
+    const idx = p.presets.findIndex(x => x.id === id);
+    p.presets[idx] = { ...p.presets[idx], settings: model.normalizeSettings(p.settings) };
+  };
+  p.renamePreset = async (id, nextName) => {
+    const idx = p.presets.findIndex(x => x.id === id);
+    p.presets[idx] = { ...p.presets[idx], name: nextName.trim() };
+  };
+  p.exportPresets = () => JSON.stringify({ schema: 1, savedPresets: p.presets });
+  p.importPresets = async raw => {
+    const data = JSON.parse(raw);
+    for (const item of data.savedPresets) p.presets.push({ id: 'imp-' + item.name, name: item.name + ' (2)', settings: model.normalizeSettings(item.settings) });
+    return data.savedPresets.length;
+  };
+  tab.display();
+  await p.savePreset('日间手稿');
+  tab.refreshPresets();
+  tab.showPage('presets');
+  assert.equal(q('.tp-preset-cards .tp-preset-card')?.textContent, '日间手稿');
+  p.settings.contentWidth = 1040;
+  button('覆盖更新').click(); await tick();
+  assert.equal(p.presets[0].settings.contentWidth, 1040);
+  button('重命名…').click(); await tick();
+  const renameInput = q('.tp-preset-rename input');
+  renameInput.value = '精修手稿';
+  button('确认重命名').click(); await tick();
+  assert.equal(p.presets[0].name, '精修手稿');
+  button('导出全部方案').click(); await tick();
+  const ioText = q('.tp-preset-io-text');
+  assert.match(ioText.value, /精修手稿/);
+  button('导入方案').click(); await tick();
+  assert.equal(p.presets.length, 2);
+});
+
+test('refactored settings header switches light/dark directly, shows dual signature cards, and exposes rhythm presets + H1-H6 strip', async t => {
+  const {p, tab, q} = ui(t);
+  const switched = [];
+  p.switchColorScheme = mode => { switched.push(mode); return true; };
+  tab.display();
+  const lightCard = q('[data-palette-id="graphite-white"]');
+  const darkCard = q('[data-palette-id="night-slate"]');
+  assert.ok(lightCard && darkCard);
+  assert.equal(lightCard.classList.contains('is-mode-active'), true);
+  assert.equal(darkCard.classList.contains('is-mode-active'), false);
+  // Clicking dark in the top settings bar switches real app scheme and activates the dark signature card.
+  q('[data-scheme-mode="dark"]').click();
+  assert.deepEqual(switched, ['dark']);
+  assert.equal(lightCard.classList.contains('is-mode-active'), false);
+  assert.equal(darkCard.classList.contains('is-mode-active'), true);
+  // Typography tab has reading rhythm presets and single-row H1-H6 level switcher.
+  tab.showPage('typography');
+  assert.equal(q('[data-rhythm-id="default"]').getAttribute('aria-pressed'), 'true');
+  q('[data-rhythm-id="editorial"]').click(); await tick();
+  assert.equal(p.settings.contentWidth, 760);
+  assert.equal(p.settings.lineHeight, 1.7);
+  assert.equal(q('[data-rhythm-id="editorial"]').getAttribute('aria-pressed'), 'true');
+  q('[data-rhythm-id="default"]').click(); await tick();
+  assert.equal(p.settings.contentWidth, null);
+  assert.equal(p.settings.lineHeight, null);
+  assert.equal(q('[data-rhythm-id="default"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(q('[data-heading-panel="1"]').hidden, false);
+  assert.equal(q('[data-heading-panel="3"]').hidden, true);
+  assert.ok(q('[data-heading-level="1"] .tp-heading-level-dot'));
+  q('[data-heading-level="3"]').click();
+  assert.equal(q('[data-heading-panel="1"]').hidden, true);
+  assert.equal(q('[data-heading-panel="3"]').hidden, false);
+});
+
+test('switching preset cards cancels open delete confirmation and Enter submits save/rename inputs', async t => {
+  const {p, tab, q, button, document} = ui(t);
+  p.renamePreset = async (id, nextName) => {
+    const idx = p.presets.findIndex(x => x.id === id);
+    p.presets[idx] = { ...p.presets[idx], name: nextName.trim() };
+  };
+  await p.savePreset('方案A');
+  await p.savePreset('方案B');
+  tab.display();
+  tab.showPage('presets');
+  button('删除方案…').click(); await tick();
+  const confirmBtn = button('确认删除');
+  assert.equal(confirmBtn.parentElement.hidden, false);
+  // Switching to card B must dismiss A's delete confirmation so A cannot be deleted accidentally.
+  const cardB = [...document.querySelectorAll('.tp-preset-card')].find(el => el.textContent === '方案B');
+  cardB.click();
+  assert.equal(confirmBtn.parentElement.hidden, true);
+  assert.equal(p.presets.length, 2);
+  // Enter in new preset name input saves preset.
+  const nameInput = q('.tp-settings-preset-name');
+  nameInput.value = '回车方案';
+  nameInput.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await tick();
+  assert.ok(p.presets.some(item => item.name === '回车方案'));
 });
