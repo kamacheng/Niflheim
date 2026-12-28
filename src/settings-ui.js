@@ -771,11 +771,24 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice, setIcon }, 
       };
       const resetBtn = this.element(heading.controlEl, 'button', t('全部显示'));
       resetBtn.type = 'button';
+      const cleanBtn = this.element(heading.controlEl, 'button', t('一键清理残留'), 'tp-sidebar-clean-btn');
+      cleanBtn.type = 'button';
+      cleanBtn.hidden = true;
       const viewToken = this.paletteViewToken;
       resetBtn.addEventListener('click', () => {
         if (resetBtn.disabled || this.plugin.stopped || !resetBtn.isConnected || viewToken !== this.paletteViewToken) return;
         resetBtn.disabled = true;
         void this.attempt(() => this.plugin.resetHiddenSidebarViews()).finally(() => {
+          if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
+        });
+      });
+      cleanBtn.addEventListener('click', () => {
+        if (cleanBtn.disabled || this.plugin.stopped || !cleanBtn.isConnected || viewToken !== this.paletteViewToken) return;
+        cleanBtn.disabled = true;
+        void this.attempt(async () => {
+          const count = await (this.plugin.cleanStaleSidebarViews?.() ?? 0);
+          if (count > 0 && !this.plugin.stopped) new Notice(t('已清理 {count} 项失效侧栏残留。', { count }));
+        }).finally(() => {
           if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
         });
       });
@@ -785,15 +798,19 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice, setIcon }, 
         if (!section.isConnected || this.plugin.stopped) { dispose(); return; }
         const inventory = this.plugin.getSidebarPanels() || { left: [], right: [], available: [], orphan: [] };
         const hiddenCount = Array.isArray(this.plugin.toolbarPrefs?.hiddenSidebarViews) ? this.plugin.toolbarPrefs.hiddenSidebarViews.length : 0;
+        const staleCount = Array.isArray(inventory.orphan) ? inventory.orphan.length : 0;
         resetBtn.disabled = hiddenCount === 0;
         resetBtn.textContent = hiddenCount > 0 ? t('全部显示（已隐藏 {count}）', { count: hiddenCount }) : t('全部显示');
+        cleanBtn.hidden = staleCount === 0;
+        cleanBtn.disabled = staleCount === 0;
+        cleanBtn.textContent = staleCount > 0 ? t('一键清理残留（{count}）', { count: staleCount }) : t('一键清理残留');
         listHost.replaceChildren();
         const buckets = [
           ['left', t('左侧栏'), inventory.left || []],
           ['right', t('右侧栏'), inventory.right || []]
         ];
         if (inventory.available?.length) buckets.push(['available', t('未在侧栏打开（开启即加入）'), inventory.available]);
-        if (inventory.orphan?.length) buckets.push(['orphan', t('已保存的隐藏项（未启用）'), inventory.orphan]);
+        if (inventory.orphan?.length) buckets.push(['orphan', t('已卸载／未启用残留'), inventory.orphan]);
         const nonEmpty = buckets.filter(([, , items]) => items.length > 0);
         if (!nonEmpty.length) {
           this.element(listHost, 'p', t('未检测到侧栏面板，展开左右侧栏后自动同步。'), 'tp-sidebar-panels-empty');
@@ -805,20 +822,42 @@ function createPersonalSettings({ PluginSettingTab, Setting, Notice, setIcon }, 
           this.element(bucket, 'div', label, 'tp-sidebar-panels-subhead');
           const grid = this.element(bucket, 'div', undefined, 'tp-sidebar-panels-grid');
           for (const item of items) {
+            const isStale = side === 'orphan';
             const sourceTag = item.source === '第三方插件' ? t('插件') : t(item.source);
-            const desc = item.unopened
-              ? t(item.side === 'left' ? '{source} · 加入左侧栏' : '{source} · 加入右侧栏', { source: sourceTag })
-              : sourceTag;
+            const desc = isStale
+              ? (item.hasLeaf
+                ? (item.hidden
+                  ? t(item.side === 'left' ? '未启用或已卸载 · 残留于左侧栏与隐藏列表' : '未启用或已卸载 · 残留于右侧栏与隐藏列表')
+                  : t(item.side === 'left' ? '未启用或已卸载 · 残留于左侧栏' : '未启用或已卸载 · 残留于右侧栏'))
+                : t('未启用或已卸载 · 仅残留隐藏记录'))
+              : (item.unopened
+                ? t(item.side === 'left' ? '{source} · 加入左侧栏' : '{source} · 加入右侧栏', { source: sourceTag })
+                : sourceTag);
             const row = new Setting(grid)
               .setName(item.title)
               .setDesc(desc);
             row.settingEl.dataset.sidebarViewType = item.type;
+            if (isStale) row.settingEl.classList.add('tp-sidebar-panel-stale');
             if (setIcon && item.icon && row.settingEl.firstElementChild) {
               const glyph = row.settingEl.ownerDocument.createElement('span');
               glyph.className = 'tp-sidebar-panel-icon';
               glyph.setAttribute('aria-hidden', 'true');
               setIcon(glyph, item.icon);
               row.settingEl.insertBefore(glyph, row.settingEl.firstElementChild);
+            }
+            if (isStale) {
+              const removeBtn = this.button(row.controlEl, t('移除'), () => {
+                if (removeBtn.disabled || disposed || this.plugin.stopped || !row.settingEl.isConnected) return;
+                removeBtn.disabled = true;
+                const action = typeof this.plugin.removeStaleSidebarView === 'function'
+                  ? () => this.plugin.removeStaleSidebarView(item.type)
+                  : () => this.plugin.setSidebarViewHidden(item.type, false);
+                void this.attempt(action).finally(() => {
+                  if (!disposed && !this.plugin.stopped && section.isConnected) refresh();
+                });
+              }, 'tp-sidebar-remove-btn');
+              removeBtn.setAttribute('aria-label', t('移除失效侧栏残留：{title}（{type}）', { title: item.title, type: item.type }));
+              continue;
             }
             let initializing = true;
             row.addToggle(component => {

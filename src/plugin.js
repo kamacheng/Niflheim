@@ -175,6 +175,47 @@ module.exports = class PersonalUI extends Plugin {
     });
   }
 
+  async removeStaleSidebarView(type) {
+    const clean = typeof type === 'string' ? type.trim() : '';
+    if (!clean || this.stopped) return false;
+    const detached = SidebarController.detachGhostSidebarViews(this, [clean]);
+    this.knownSidebarMeta?.delete(clean);
+    const inHidden = Array.isArray(this.toolbarPrefs?.hiddenSidebarViews) && this.toolbarPrefs.hiddenSidebarViews.includes(clean);
+    if (inHidden) {
+      await this.saveToolbarPrefs(prefs => ({
+        ...prefs,
+        hiddenSidebarViews: (Array.isArray(prefs.hiddenSidebarViews) ? prefs.hiddenSidebarViews : []).filter(item => item !== clean)
+      }));
+    }
+    if (!this.stopped) {
+      this.syncSidebarHeaders({ switchActive: true });
+      this.schedule();
+    }
+    return detached > 0 || inHidden;
+  }
+
+  async cleanStaleSidebarViews() {
+    if (this.stopped) return 0;
+    const { orphan = [] } = this.getSidebarPanels() || {};
+    const types = [...new Set(orphan.map(item => item.type).filter(Boolean))];
+    if (!types.length) return 0;
+    const targetSet = new Set(types);
+    SidebarController.detachGhostSidebarViews(this, targetSet);
+    for (const type of targetSet) this.knownSidebarMeta?.delete(type);
+    const hiddenList = Array.isArray(this.toolbarPrefs?.hiddenSidebarViews) ? this.toolbarPrefs.hiddenSidebarViews : [];
+    if (hiddenList.some(item => targetSet.has(item))) {
+      await this.saveToolbarPrefs(prefs => ({
+        ...prefs,
+        hiddenSidebarViews: (Array.isArray(prefs.hiddenSidebarViews) ? prefs.hiddenSidebarViews : []).filter(item => !targetSet.has(item))
+      }));
+    }
+    if (!this.stopped) {
+      this.syncSidebarHeaders({ switchActive: true });
+      this.schedule();
+    }
+    return types.length;
+  }
+
   openLauncher() {
     if (this.stopped) return;
     this.closeMenu();

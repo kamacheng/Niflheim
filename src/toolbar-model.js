@@ -86,7 +86,8 @@ const ToolbarModel = (() => {
     if (typeof type !== 'string' || !type) return false;
     if (NON_SIDEBAR_VIEWS.has(type)) return false;
     if (Array.isArray(extensionTypes) && extensionTypes.includes(type)) return false;
-    if (/(?:^|[-_])read-only(?:$|[-_])|(?:^|[-_])file-view$|split-diff/i.test(type)) return false;
+    if (Object.hasOwn(KNOWN_TITLES, type)) return true;
+    if (/(?:^|[-_])(?:read-only|diff-view|diff-viewer|conflict-view|preview-view)(?:$|[-_])|(?:^|[-_])file-view$|split-diff/i.test(type)) return false;
     return true;
   }
   function formatHotkey(hotkey, mac = false) {

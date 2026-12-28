@@ -1,9 +1,21 @@
 /* Sidebar orchestration: pane headers, compact navigation tools, fades, auto-reveal and image click editors. */
 const SidebarController = (() => {
   const t = (key, values) => (typeof NiflheimI18n !== 'undefined' ? NiflheimI18n.t(key, values) : String(key));
+  function isGhostSidebarView(plugin, type, leaf, tab) {
+    if (!type || type === 'deferred' || type === 'empty') return false;
+    const workspace = plugin.app?.workspace;
+    if (workspace && workspace.layoutReady === false) return false;
+    if (leaf?.view?.getIcon?.() === 'lucide-ghost') return true;
+    if (tab?.querySelector?.('svg.lucide-ghost')) return true;
+    if (leaf?.view?.containerEl?.querySelector?.('.mod-unknown')) return true;
+    const registry = plugin.app?.viewRegistry;
+    if (typeof registry?.getViewCreatorByType === 'function') return !registry.getViewCreatorByType(type);
+    return false;
+  }
+
   function clearHiddenTabs(root) {
-    for (const tab of root?.querySelectorAll?.('.workspace-tab-header.tp-hidden-tab') || []) {
-      tab.classList.remove('tp-hidden-tab');
+    for (const tab of root?.querySelectorAll?.('.workspace-tab-header.tp-hidden-tab, .workspace-tab-header.tp-ghost-tab') || []) {
+      tab.classList.remove('tp-hidden-tab', 'tp-ghost-tab');
       tab.removeAttribute('aria-hidden');
     }
   }
@@ -17,24 +29,35 @@ const SidebarController = (() => {
       plugin.sidebarHosts.delete(host);
     }
     const hidden = new Set(Array.isArray(plugin.toolbarPrefs?.hiddenSidebarViews) ? plugin.toolbarPrefs.hiddenSidebarViews : []);
+    const workspace = plugin.app?.workspace;
+    const leafByTab = new Map();
+    if (workspace && typeof workspace.iterateAllLeaves === 'function') {
+      workspace.iterateAllLeaves(leaf => {
+        const root = leaf?.getRoot?.();
+        if (leaf?.tabHeaderEl && (root === workspace.leftSplit || root === workspace.rightSplit)) leafByTab.set(leaf.tabHeaderEl, leaf);
+      });
+    }
     for (const host of hosts) {
       host.classList.add('tp-pane-header');
       plugin.sidebarHosts.add(host);
       const tabs = [...(host.querySelectorAll?.('.workspace-tab-header') || [])];
       for (const tab of tabs) {
         const type = tab.dataset?.type || '';
-        const isHidden = Boolean(type && hidden.has(type));
+        const leaf = leafByTab.get(tab);
+        const isGhost = isGhostSidebarView(plugin, type, leaf, tab);
+        const isHidden = Boolean(type && (hidden.has(type) || isGhost));
         tab.classList.toggle('tp-hidden-tab', isHidden);
+        tab.classList.toggle('tp-ghost-tab', isGhost);
         if (isHidden) tab.setAttribute('aria-hidden', 'true');
         else tab.removeAttribute('aria-hidden');
       }
-      if (options.switchActive && !plugin.focusMode?.active) {
-        const active = tabs.find(tab => tab.classList.contains('is-active'));
+      const active = tabs.find(tab => tab.classList.contains('is-active'));
+      if ((options.switchActive || active?.classList.contains('tp-ghost-tab')) && !plugin.focusMode?.active) {
         if (active?.classList.contains('tp-hidden-tab')) {
           const fallback = tabs.find(tab => !tab.classList.contains('tp-hidden-tab'));
           if (fallback) {
             const type = fallback.dataset?.type;
-            const leaf = type && plugin.app?.workspace?.getLeavesOfType?.(type)?.find(item => item.tabHeaderEl === fallback);
+            const leaf = leafByTab.get(fallback) || (type && workspace?.getLeavesOfType?.(type)?.find(item => item.tabHeaderEl === fallback));
             if (typeof leaf?.parent?.setActiveLeaf === 'function') leaf.parent.setActiveLeaf(leaf, { focus: false });
             else fallback.click?.();
           } else if (options.notifyEmpty && typeof plugin.notify === 'function') {
@@ -51,6 +74,7 @@ const SidebarController = (() => {
     const known = plugin.knownSidebarMeta ||= new Map();
     const result = { left: [], right: [], available: [], orphan: [] };
     const seenAll = new Set();
+    const ghosts = new Map();
     const readSide = (side, split) => {
       if (!workspace || !split) return;
       const leaves = [];
@@ -71,10 +95,19 @@ const SidebarController = (() => {
         if (match) return match[1];
         return toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left';
       };
-      const pushEntry = (type, rawTitle, icon) => {
+      const pushEntry = (type, rawTitle, icon, leaf, tab) => {
         if (!type || type === 'deferred' || type === 'empty' || seenSide.has(type)) return;
         seenSide.add(type);
         seenAll.add(type);
+        if (isGhostSidebarView(plugin, type, leaf, tab)) {
+          if (!ghosts.has(type)) {
+            const cached = known.get(type);
+            const title = toolbarModel?.displayName ? toolbarModel.displayName(type, cached?.title || rawTitle || type) : (cached?.title || rawTitle || type);
+            const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
+            ghosts.set(type, { type, title, source, side, icon: 'ghost', hidden: hidden.has(type), hasLeaf: true, stale: true });
+          }
+          return;
+        }
         const title = toolbarModel?.displayName ? toolbarModel.displayName(type, rawTitle || type) : (rawTitle || type);
         const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
         const resolvedIcon = icon || known.get(type)?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
@@ -91,7 +124,7 @@ const SidebarController = (() => {
           || leaf.tabHeaderEl?.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
           || leaf.tabHeaderEl?.getAttribute?.('aria-label')
           || type;
-        pushEntry(type, rawTitle, extractIcon(leaf, leaf.tabHeaderEl, type));
+        pushEntry(type, rawTitle, extractIcon(leaf, leaf.tabHeaderEl, type), leaf, leaf.tabHeaderEl);
       }
       if (typeof document !== 'undefined') {
         const splitClass = side === 'left' ? '.mod-left-split' : '.mod-right-split';
@@ -100,7 +133,7 @@ const SidebarController = (() => {
           const rawTitle = tab.querySelector?.('.workspace-tab-header-inner-title')?.textContent?.trim()
             || tab.getAttribute?.('aria-label')
             || type;
-          pushEntry(type, rawTitle, extractIcon(null, tab, type));
+          pushEntry(type, rawTitle, extractIcon(null, tab, type), null, tab);
         }
       }
     };
@@ -108,24 +141,43 @@ const SidebarController = (() => {
     readSide('right', workspace?.rightSplit);
 
     // Discover registered sidebar-capable views not currently open (e.g., re-enabled third-party plugins).
+    const seenMain = new Set();
+    if (workspace?.rootSplit) {
+      const recordMain = leaf => {
+        const type = leaf?.tabHeaderEl?.dataset?.type || leaf?.getViewState?.()?.type || leaf?.view?.getViewType?.() || '';
+        if (type && type !== 'deferred' && type !== 'empty') seenMain.add(type);
+      };
+      if (typeof workspace.iterateAllLeaves === 'function') {
+        workspace.iterateAllLeaves(leaf => {
+          if (leaf?.getRoot?.() === workspace.rootSplit) recordMain(leaf);
+        });
+      } else if (typeof workspace.iterateLeaves === 'function') {
+        workspace.iterateLeaves(workspace.rootSplit, leaf => { recordMain(leaf); });
+      }
+    }
     const registry = plugin.app?.viewRegistry;
     const viewTypes = registry?.viewByType ? Object.keys(registry.viewByType) : [];
     const extTypes = registry?.typeByExtension ? Object.values(registry.typeByExtension) : [];
     const manifests = plugin.app?.plugins?.manifests ? Object.values(plugin.app.plugins.manifests) : [];
+    const matchManifest = type => manifests.find(m => m?.id && (type === m.id || type.startsWith(m.id + '-') || type.startsWith(m.id + ':')));
+    const openManifestIds = new Set([...seenAll].map(type => matchManifest(type)?.id).filter(Boolean));
     const seenAvailable = new Set();
     for (const type of viewTypes) {
-      if (seenAll.has(type) || seenAvailable.has(type)) continue;
+      if (seenAll.has(type) || seenMain.has(type) || seenAvailable.has(type)) continue;
       if (toolbarModel?.isSidebarCandidate && !toolbarModel.isSidebarCandidate(type, extTypes)) continue;
       seenAvailable.add(type);
       const cached = known.get(type);
-      const matchedManifest = manifests.find(m => m?.id && (type === m.id || type.startsWith(m.id + '-') || type.startsWith(m.id + ':')));
+      const matchedManifest = matchManifest(type);
       const knownTitle = toolbarModel?.displayName ? toolbarModel.displayName(type, '') : '';
-      const title = cached?.title || (knownTitle && knownTitle !== type ? knownTitle : '') || matchedManifest?.name || type;
+      const manifestTitle = matchedManifest?.name && !openManifestIds.has(matchedManifest.id) ? matchedManifest.name : '';
+      const title = cached?.title || (knownTitle && knownTitle !== type ? knownTitle : '') || manifestTitle || type;
       const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
       const side = cached?.side || (toolbarModel?.defaultSidebarSide ? toolbarModel.defaultSidebarSide(type) : 'right');
       const icon = cached?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
       result.available.push({ type, title, source, side, icon, hidden: true, unopened: true });
     }
+
+    for (const item of ghosts.values()) result.orphan.push(item);
 
     for (const type of hidden) {
       if (seenAll.has(type) || seenAvailable.has(type)) continue;
@@ -133,9 +185,43 @@ const SidebarController = (() => {
       const title = toolbarModel?.displayName ? toolbarModel.displayName(type, cached?.title || type) : (cached?.title || type);
       const source = toolbarModel?.sidebarPanelSource ? toolbarModel.sidebarPanelSource(type) : t('第三方插件');
       const icon = cached?.icon || (toolbarModel?.sidebarPanelIcon ? toolbarModel.sidebarPanelIcon(type) : 'layout-panel-left');
-      result.orphan.push({ type, title, source, icon, hidden: true });
+      result.orphan.push({ type, title, source, icon, hidden: true, hasLeaf: false, stale: true });
     }
     return result;
+  }
+
+  function detachGhostSidebarViews(plugin, types) {
+    const workspace = plugin.app?.workspace;
+    const targets = new Set(Array.isArray(types) ? types : [...(types || [])]);
+    if (!workspace || !targets.size) return 0;
+    const leaves = [];
+    const collect = split => {
+      if (!split) return;
+      if (typeof workspace.iterateLeaves === 'function') workspace.iterateLeaves(split, leaf => { leaves.push(leaf); });
+    };
+    if (typeof workspace.iterateAllLeaves === 'function') {
+      workspace.iterateAllLeaves(leaf => {
+        const root = leaf?.getRoot?.();
+        if (root === workspace.leftSplit || root === workspace.rightSplit) leaves.push(leaf);
+      });
+    } else {
+      collect(workspace.leftSplit);
+      collect(workspace.rightSplit);
+    }
+    let detached = 0;
+    for (const leaf of leaves) {
+      const type = leaf.tabHeaderEl?.dataset?.type
+        || leaf.getViewState?.()?.type
+        || leaf.view?.getViewType?.()
+        || '';
+      if (!type || !targets.has(type)) continue;
+      if (!isGhostSidebarView(plugin, type, leaf, leaf.tabHeaderEl)) continue;
+      try {
+        leaf.detach?.();
+        detached++;
+      } catch { /* Ignore detach errors on already-removed leaves. */ }
+    }
+    return detached;
   }
 
   async function openSidebarPanel(plugin, type, preferredSide) {
@@ -489,6 +575,7 @@ const SidebarController = (() => {
   }
 
   return {
+    isGhostSidebarView, detachGhostSidebarViews,
     syncSidebarHeaders, collectSidebarPanels, openSidebarPanel, syncPanelTools, syncFlatPanelTools, updateFileFilter, toggleFileFilter,
     syncImageEditors, syncFileReveals, syncNavigationFades, disposeSidebar
   };

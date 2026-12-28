@@ -405,6 +405,126 @@ test('unopened registered third-party views (e.g. re-enabled better-md-diff) app
   f.dom.window.close();
 });
 
+test('uninstalled ghost sidebar tabs auto-hide safely, separate into stale bucket, and clean up via remove / clean-all', async () => {
+  const f = workspaceFixture();
+  f.workspace.layoutReady = true;
+  // Simulate an uninstalled plugin leaf (obsidian-git's git-history-view turned into UnknownView / lucide-ghost).
+  const ghostTab = f.document.createElement('div');
+  ghostTab.className = 'workspace-tab-header is-active';
+  ghostTab.dataset.type = 'git-history-view';
+  const ghostSvg = f.document.createElement('svg');
+  ghostSvg.setAttribute('class', 'svg-icon lucide-ghost');
+  ghostTab.append(ghostSvg);
+  f.rightHost.append(ghostTab);
+  // Clear active state on existing tabs so the ghost tab is the active tab.
+  for (const child of f.rightGroup.children) child.tabHeaderEl.classList.remove('is-active');
+  let detachedGhost = 0;
+  let detachedLive = 0;
+  f.rightGroup.children[0].detach = () => { detachedLive++; };
+  const ghostLeaf = {
+    parent: f.rightGroup,
+    tabHeaderEl: ghostTab,
+    getRoot: () => f.workspace.rightSplit,
+    getDisplayText: () => 'git-history-view',
+    getViewState: () => ({ type: 'git-history-view' }),
+    view: { getViewType: () => 'git-history-view', getDisplayText: () => 'git-history-view', getIcon: () => 'lucide-ghost' },
+    detach() {
+      detachedGhost++;
+      ghostTab.remove();
+      const idx = f.rightGroup.children.indexOf(ghostLeaf);
+      if (idx >= 0) f.rightGroup.children.splice(idx, 1);
+    }
+  };
+  f.rightGroup.children.push(ghostLeaf);
+  const allLeaves = () => [...f.leftGroup.children, ...f.rightGroup.children];
+  f.workspace.iterateAllLeaves = fn => { for (const item of allLeaves()) if (fn(item)) return true; return false; };
+  f.workspace.getLeavesOfType = type => allLeaves().filter(l => l.view.getViewType() === type);
+  const registered = new Set(['file-explorer', 'niflheim-recent-documents', 'outgoing-link', 'all-properties', 'outline', 'git-view', 'better-md-diff-view']);
+  f.p.app.viewRegistry = { getViewCreatorByType: type => (registered.has(type) ? (() => {}) : null) };
+  f.p.toolbarPrefs = toolbar.normalizePrefs({ hiddenSidebarViews: ['git-history-view', 'old-deleted-view'] });
+
+  // While layoutReady === false during early boot, never misclassify as ghost.
+  f.workspace.layoutReady = false;
+  f.p.syncSidebarHeaders();
+  assert.equal(ghostTab.classList.contains('tp-ghost-tab'), false);
+
+  // Once layoutReady === true, ghost tab is auto-hidden and active focus shifts to a live visible tab.
+  f.workspace.layoutReady = true;
+  f.p.syncSidebarHeaders();
+  assert.equal(ghostTab.classList.contains('tp-ghost-tab'), true);
+  assert.equal(ghostTab.classList.contains('tp-hidden-tab'), true);
+  assert.equal(f.rightGroup.activeCalls.at(-1)?.type, 'outgoing-link', 'active ghost tab should switch to first visible live tab');
+
+  // Ghost leaf is separated out of normal right-sidebar list into orphan with hasLeaf: true.
+  const inv = plain(f.p.getSidebarPanels());
+  assert.equal(inv.right.some(item => item.type === 'git-history-view'), false);
+  assert.deepEqual(inv.orphan.map(item => [item.type, item.hasLeaf, item.side || null]), [
+    ['git-history-view', true, 'right'],
+    ['old-deleted-view', false, null]
+  ]);
+
+  // Safety guard: removeStaleSidebarView refuses to detach a live registered panel.
+  await f.p.removeStaleSidebarView('outgoing-link');
+  assert.equal(detachedLive, 0);
+
+  // Removing a single stale view detaches the ghost leaf and removes its saved hidden entry.
+  await f.p.removeStaleSidebarView('git-history-view');
+  assert.equal(detachedGhost, 1);
+  assert.deepEqual(plain(f.p.toolbarPrefs.hiddenSidebarViews), ['old-deleted-view']);
+
+  // Clean-all removes remaining stale hidden entries cleanly.
+  const cleaned = await f.p.cleanStaleSidebarViews();
+  assert.equal(cleaned, 1);
+  assert.equal(f.p.toolbarPrefs.hiddenSidebarViews, undefined);
+  assert.equal(f.p.getSidebarPanels().orphan.length, 0);
+
+  f.dom.window.close();
+});
+
+test('main-pane diff views (e.g. git-it-diff-view) and root-open views do not leak into available sidebar list while better-md-diff-view remains eligible', () => {
+  const f = workspaceFixture();
+  const rootSplit = { id: 'root' };
+  f.workspace.rootSplit = rootSplit;
+  const mainLeaf = {
+    getRoot: () => rootSplit,
+    getViewState: () => ({ type: 'custom-main-board' }),
+    view: { getViewType: () => 'custom-main-board' }
+  };
+  const syncTab = f.document.createElement('div');
+  syncTab.className = 'workspace-tab-header';
+  syncTab.dataset.type = 'git-it-sync-view';
+  f.rightHost.append(syncTab);
+  const syncLeaf = {
+    parent: f.rightGroup,
+    tabHeaderEl: syncTab,
+    getRoot: () => f.workspace.rightSplit,
+    getDisplayText: () => 'Git 同步',
+    getViewState: () => ({ type: 'git-it-sync-view' }),
+    view: { getViewType: () => 'git-it-sync-view', getDisplayText: () => 'Git 同步', getIcon: () => 'git-branch' }
+  };
+  f.rightGroup.children.push(syncLeaf);
+  const leaves = [...f.leftGroup.children, ...f.rightGroup.children, mainLeaf];
+  f.workspace.iterateAllLeaves = fn => { for (const item of leaves) if (fn(item)) return true; return false; };
+  f.p.app.viewRegistry = {
+    viewByType: {
+      'git-it-sync-view': () => {},
+      'git-it-diff-view': () => {},
+      'custom-main-board': () => {},
+      'better-md-diff-view': () => {}
+    },
+    typeByExtension: {}
+  };
+  f.p.app.plugins = { manifests: { 'git-it': { id: 'git-it', name: 'Git It' } } };
+
+  const inv = plain(f.p.getSidebarPanels());
+  assert.equal(inv.right.some(x => x.type === 'git-it-sync-view'), true);
+  assert.equal(inv.available.some(x => x.type === 'git-it-diff-view'), false, 'main-pane diff view must not show up as unopened sidebar panel');
+  assert.equal(inv.available.some(x => x.type === 'custom-main-board'), false, 'view open in rootSplit must not show up as unopened sidebar panel');
+  assert.equal(toolbar.isSidebarCandidate('better-md-diff-view'), true);
+  assert.equal(toolbar.isSidebarCandidate('git-it-diff-view'), false);
+  f.dom.window.close();
+});
+
 test('built stylesheet hides .tp-hidden-tab sidebar headers', () => {
   const css = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
   assert.match(css, /\.tp-pane-header\s+\.workspace-tab-header\.tp-hidden-tab\s*\{\s*display:\s*none;/);
