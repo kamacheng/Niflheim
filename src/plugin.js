@@ -608,9 +608,11 @@ module.exports = class PersonalUI extends Plugin {
     host.prepend(this.bar);
     this.sideButtons = {};
     this.sideButtons.left = this.button(this.left, t('收起／显示左侧栏'), 'panel-left', () => this.runUiAction(() => this.command('app:toggle-left-sidebar')));
-    this.vaultButton = this.button(this.left, t('切换知识库'), 'chevron-down', () => this.openVault(), this.app.vault.getName());
+    this.vaultButton = this.button(this.left, t('切换知识库'), 'chevron-down', event => this.openVault(event), this.app.vault.getName());
     this.vaultButton.classList.add('tp-vault-button');
-    this.vaultButton.setAttribute('aria-haspopup', 'dialog');
+    this.vaultButton.setAttribute('aria-haspopup', 'menu');
+    this.vaultButton.setAttribute('aria-expanded', 'false');
+    this.vaultButton.addEventListener('contextmenu', event => this.openVaultContextMenu(event));
     this.button(this.right, t('正文专注（F6 显示操作／Escape 退出）'), 'focus', () => this.focusMode?.toggle()).setAttribute('data-focus-action', 'enter');
     const settingsBtn = this.button(this.right, t('Obsidian 设置'), 'settings', () => this.runUiAction(() => this.app.setting.open()), t('设置'));
     settingsBtn.addEventListener('contextmenu', event => {
@@ -852,10 +854,49 @@ module.exports = class PersonalUI extends Plugin {
     const rect = anchor.getBoundingClientRect(); menu.showAtPosition({x:rect.left, y:rect.bottom});
   }
 
-  openVault() {
+  delegateNativeVaultMenu(type, event) {
+    const button = this.vaultButton;
+    if (!button?.isConnected || typeof document === 'undefined') return false;
+    const doc = button.ownerDocument || document;
+    const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const native = doc.querySelector?.('.workspace-split.mod-left-split .workspace-sidedock-vault-profile .workspace-drawer-vault-switcher');
+    if (!native || typeof native.dispatchEvent !== 'function' || typeof win?.MouseEvent !== 'function') return false;
+    const rect = typeof button.getBoundingClientRect === 'function' ? button.getBoundingClientRect() : { left: 0, bottom: 0 };
+    const usePointer = type === 'contextmenu' && Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY) && (event.clientX > 0 || event.clientY > 0);
+    const delegated = new win.MouseEvent(type, {
+      bubbles: false,
+      cancelable: true,
+      view: win,
+      clientX: usePointer ? event.clientX : rect.left,
+      clientY: usePointer ? event.clientY : rect.bottom + 2
+    });
+    native.dispatchEvent(delegated);
+    if (!delegated.defaultPrevented) return false;
+    if (typeof Menu?.forEvent === 'function') {
+      const menu = Menu.forEvent(delegated);
+      menu?.setParentElement?.(button);
+      menu?.onHide?.(() => { button.setAttribute?.('aria-expanded', 'false'); });
+      button.setAttribute?.('aria-expanded', 'true');
+    }
+    return true;
+  }
+
+  openVault(event) {
     this.runUiAction(() => {
       if (!this.vaultButton?.isConnected) return;
+      if (this.vaultButton.classList?.contains('has-active-menu')) return;
+      event?.stopPropagation?.();
+      if (this.delegateNativeVaultMenu('click', event)) return;
       this.command('app:open-vault');
+    });
+  }
+
+  openVaultContextMenu(event) {
+    this.runUiAction(() => {
+      if (!this.vaultButton?.isConnected) return;
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+      this.delegateNativeVaultMenu('contextmenu', event);
     });
   }
 

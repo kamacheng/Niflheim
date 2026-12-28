@@ -1241,7 +1241,8 @@ body.tp-toolbar-enabled .tp-ui-button {
   white-space: nowrap;
   -webkit-app-region: no-drag;
 }
-body.tp-toolbar-enabled .tp-ui-button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+body.tp-toolbar-enabled .tp-ui-button:hover,
+body.tp-toolbar-enabled .tp-ui-button.has-active-menu { color: var(--text-normal); background: var(--background-modifier-hover); }
 body.tp-toolbar-enabled .tp-ui-button:focus-visible { outline: 1px solid var(--interactive-accent); outline-offset: 1px; }
 :where(body.nf-active) .tp-ui-button > span { display: inline-flex; align-items: center; }
 :where(body.nf-active) .tp-ui-button svg { width: 16px; height: 16px; }
