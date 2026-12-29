@@ -281,4 +281,70 @@ test('file-explorer organize menu preserves extra plugin/native icon buttons wit
   baseItem.action();
   assert.equal(extraClicks,1);
 });
+test('syncTopbarPins skips stale pins before capping at 3 and avoids duplicate css-change listener in makeBar',()=>{
+  const {p}=fixture();
+  const wsEvents=[];
+  p.app.workspace.on=(evt,fn)=>{wsEvents.push(evt);return {evt,fn};};
+  p.app.commands={commands:{
+    a:{id:'a',name:'功能A',icon:'star'},
+    b:{id:'b',name:'功能B',icon:'heart'},
+    c:{id:'c',name:'功能C',icon:'bell'},
+    d:{id:'d',name:'功能D',icon:'tag'}
+  }};
+  p.makeBar();
+  assert.equal(wsEvents.includes('css-change'),false,'css-change is already registered in onload');
+  p.settings={topbarPins:true};
+  p.toolbarPrefs={pinned:['command:deleted-plugin','command:a','command:b','command:c','command:d']};
+  assert.ok(p.syncTopbarPins()>0);
+  assert.equal(p.topbarPins.children.length,3);
+  assert.deepEqual(p.topbarPins.children.map(b=>b.getAttribute('aria-label')),['功能A','功能B','功能C']);
+});
+test('syncTabs prunes detached tab strip scroll listeners on pane removal',()=>{
+  const {p}=fixture();
+  let disposed=0;
+  const detached=new Element('div');detached.isConnected=false;
+  const alive=new Element('div');alive.isConnected=true;
+  p.tabFadeListeners=new Map([
+    [detached,()=>disposed++],
+    [alive,()=>disposed+=10]
+  ]);
+  p.center=new Element('div');
+  p.syncTabs();
+  assert.equal(disposed,1);
+  assert.equal(p.tabFadeListeners.has(detached),false);
+  assert.equal(p.tabFadeListeners.has(alive),true);
+});
+test('popout windows receive theme appearance overrides without toolbar mode and clean up on close/teardown',()=>{
+  const {p,document}=fixture();
+  const mainStyle=new Map();
+  const body=new Element('body');
+  body.style={setProperty:(k,v)=>mainStyle.set(k,v),removeProperty:k=>mainStyle.delete(k)};
+  document.body=body;
+  const popStyle=new Map();
+  const popBody=new Element('body');
+  popBody.style={setProperty:(k,v)=>popStyle.set(k,v),removeProperty:k=>popStyle.delete(k)};
+  const popDoc={body:popBody,defaultView:{closed:false}};
+  const listeners=new Map();
+  p.registerEvent=()=>{};
+  p.app.workspace.on=(evt,fn)=>{listeners.set(evt,fn);return {evt,fn};};
+  p.app.workspace.trigger=()=>{};
+  p.app.workspace.iterateAllLeaves=cb=>cb({containerEl:{ownerDocument:popDoc}});
+  p.app.vault.getConfig=key=>key==='showLineNumber'?true:null;
+  p.app.loadLocalStorage=()=>null;
+  p.settings={...require('../src/settings-model.js').initialSettings(),contentWidth:860};
+  p.applyThemeOverrides();
+  assert.equal(popBody.classList.contains('nf-active'),true);
+  assert.equal(popBody.classList.contains('nf-contentWidth'),true);
+  assert.equal(popBody.classList.contains('nf-line-numbers'),true);
+  assert.equal(popBody.classList.contains('tp-toolbar-enabled'),false);
+  assert.equal(popStyle.get('--nf-contentWidth'),'860px');
+  p.settings={...p.settings,contentWidth:null};
+  p.applyThemeOverrides();
+  assert.equal(popBody.classList.contains('nf-contentWidth'),false);
+  assert.equal(popStyle.has('--nf-contentWidth'),false);
+  p.clearThemeOverrides();
+  assert.equal(popBody.classList.contains('nf-active'),false);
+  assert.equal(popBody.classList.contains('nf-line-numbers'),false);
+  assert.equal(popStyle.size,0);
+});
 module.exports={fixture,Element};

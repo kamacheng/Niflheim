@@ -193,3 +193,33 @@ test('invalid shared data cannot overwrite a local setup or a conflicted file',a
     assert.equal(one.plugin.settings.lightText,'#123456');
   }
 });
+test('older schema 1 profile.json missing newer settings keys stays compatible while still rejecting unknown keys or bad values',async()=>{
+  const files=new Map(),writer=machine('.obsidian',null,files);
+  writer.plugin.settings.tabWidth=264;
+  writer.plugin.presets=[{id:'old-preset',name:'旧版方案',settings:{...writer.plugin.settings,contentWidth:820}}];
+  await writer.store.writeSnapshot();
+  const legacy=JSON.parse(files.get(writer.store.file));
+  delete legacy.settings.focusWordCount;
+  delete legacy.settings.recentLimit;
+  delete legacy.settings.topbarPins;
+  delete legacy.savedPresets[0].settings.proseCodeBlock;
+  legacy.toolbarPrefs={pinned:['command:a'],hiddenSidebarViews:[]};
+  files.set(writer.store.file,JSON.stringify(legacy,null,2));
+  const reader=machine('.obsidian',null,files);
+  assert.equal(await reader.store.load(null),'applied');
+  assert.equal(reader.plugin.settings.tabWidth,264);
+  assert.equal(reader.plugin.settings.focusWordCount,model.DEFAULTS.focusWordCount);
+  assert.equal(reader.plugin.settings.recentLimit,model.DEFAULTS.recentLimit);
+  assert.equal(reader.plugin.presets[0].settings.contentWidth,820);
+  assert.equal(reader.plugin.presets[0].settings.proseCodeBlock,model.DEFAULTS.proseCodeBlock);
+  assert.deepEqual(reader.plugin.toolbarPrefs,{pinned:['command:a']});
+  // Out-of-range value or unknown toolbarPrefs key must still reject.
+  const badValue=JSON.parse(JSON.stringify(legacy));
+  badValue.settings.tabWidth=9999;
+  files.set(writer.store.file,JSON.stringify(badValue));
+  await assert.rejects(reader.store.restore());
+  const badToolbar=JSON.parse(JSON.stringify(legacy));
+  badToolbar.toolbarPrefs.nativeSides=['left'];
+  files.set(writer.store.file,JSON.stringify(badToolbar));
+  await assert.rejects(reader.store.restore());
+});

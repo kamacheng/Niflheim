@@ -31,6 +31,7 @@ module.exports = class PersonalUI extends Plugin {
     this.fileReveals = new Map();
     this.sidebarHosts = new Set();
     this.panelTools = new Map();
+    this.popoutDocs = new Map();
     this.activeEvents = [];
     this.menu = null;
     this.menuHost = null;
@@ -40,6 +41,8 @@ module.exports = class PersonalUI extends Plugin {
     this.stopped = false;
     if (typeof this.registerDomEvent === 'function' && typeof window !== 'undefined') {
       this.registerDomEvent(window, 'resize', this.onResize);
+      this.registerDomEvent(window, 'focus', this.onResize);
+      this.registerDomEvent(window, 'fullscreenchange', this.onResize);
       this.resizeRegistered = true;
     }
     const data = await this.loadData();
@@ -74,6 +77,20 @@ module.exports = class PersonalUI extends Plugin {
     this.registerEvent(this.app.workspace.on('css-change', () => {
       this.settingsTab?.syncColorSchemeFromBody?.();
       this.schedule();
+    }));
+    this.registerEvent(this.app.workspace.on('window-open', (_, win) => {
+      const doc = win?.document;
+      if (!doc || doc === document || this.stopped) return;
+      this.popoutDocs ||= new Map();
+      this.syncBodyLayoutFlags(doc.body);
+      const { next } = this.syncBodyAppearance(doc.body, this.popoutDocs.get(doc));
+      this.popoutDocs.set(doc, next);
+    }));
+    this.registerEvent(this.app.workspace.on('window-close', (_, win) => {
+      const doc = win?.document;
+      if (!doc || !this.popoutDocs?.has(doc)) return;
+      this.clearBodyAppearance(doc.body, this.popoutDocs.get(doc));
+      this.popoutDocs.delete(doc);
     }));
     this.app.workspace.onLayoutReady(() => {
       if (this.stopped) return;
@@ -486,49 +503,88 @@ module.exports = class PersonalUI extends Plugin {
     return field.suggested;
   }
 
-  applyThemeOverrides() {
+  syncBodyLayoutFlags(body) {
+    if (!body?.classList || !body?.style) return;
+    const useBookSize = this.app?.vault?.getConfig?.('baseFontSize') == null
+      && this.app?.loadLocalStorage?.('base-font-size') == null;
+    body.classList.toggle('nf-book-size', useBookSize);
+    body.classList.toggle('nf-line-numbers', Boolean(this.app?.vault?.getConfig?.('showLineNumber')));
+    for (const [key, [variable, unit]] of Object.entries(CSS_SETTINGS)) {
+      if (this.settings?.[key] != null) body.style.setProperty(variable, this.settings[key] + unit);
+    }
+  }
+
+  syncBodyAppearance(body, prev) {
+    if (!body?.classList || !body?.style) return { next: prev || new Map(), changed: false };
     const next = ThemeSettingsModel.appearanceValues(this.settings);
-    const prev = this.appliedAppearance || new Map();
-    const body = document.body;
+    const previous = prev || new Map();
     body.classList.add('nf-active');
     let changed = false;
-    for (const key of prev.keys()) {
+    for (const key of previous.keys()) {
       if (!next.has(key)) {
-        body.classList.remove('nf-'+key);
-        body.style.removeProperty('--nf-'+key);
+        body.classList.remove('nf-' + key);
+        body.style.removeProperty('--nf-' + key);
         changed = true;
       }
     }
-    for (const [key,value] of next) {
-      if (prev.get(key) === value) continue;
-      if (!key.endsWith('-rgb')) body.classList.add('nf-'+key);
-      if (value !== '') body.style.setProperty('--nf-'+key,value);
+    for (const [key, value] of next) {
+      if (previous.get(key) === value) continue;
+      if (!key.endsWith('-rgb')) body.classList.add('nf-' + key);
+      if (value !== '') body.style.setProperty('--nf-' + key, value);
       changed = true;
     }
+    return { next, changed };
+  }
+
+  clearBodyAppearance(body, applied) {
+    if (!body?.classList || !body?.style) return;
+    body.classList.remove('nf-active', 'nf-book-size', 'nf-line-numbers');
+    for (const key of applied?.keys() || []) {
+      body.classList.remove('nf-' + key);
+      body.style.removeProperty('--nf-' + key);
+    }
+    for (const [variable] of Object.values(CSS_SETTINGS)) body.style.removeProperty(variable);
+  }
+
+  discoverPopoutDocs() {
+    if (typeof this.app?.workspace?.iterateAllLeaves !== 'function') return;
+    this.popoutDocs ||= new Map();
+    this.app.workspace.iterateAllLeaves(leaf => {
+      const doc = leaf?.containerEl?.ownerDocument;
+      if (doc && doc !== document && doc.body && !this.popoutDocs.has(doc)) {
+        this.popoutDocs.set(doc, new Map());
+      }
+    });
+  }
+
+  applyThemeOverrides() {
+    const { next, changed } = this.syncBodyAppearance(document.body, this.appliedAppearance);
     this.appliedAppearance = next;
+    this.discoverPopoutDocs();
+    for (const [doc, prev] of [...(this.popoutDocs || [])]) {
+      if (doc?.defaultView?.closed || doc?.body?.isConnected === false) {
+        this.popoutDocs.delete(doc);
+        continue;
+      }
+      this.syncBodyLayoutFlags(doc.body);
+      const res = this.syncBodyAppearance(doc.body, prev);
+      this.popoutDocs.set(doc, res.next);
+    }
     if (changed) this.app.workspace.trigger('css-change');
   }
 
   clearThemeOverrides() {
-    document.body.classList.remove('nf-active');
-    for (const key of this.appliedAppearance?.keys() || []) {
-      document.body.classList.remove('nf-'+key);
-      document.body.style.removeProperty('--nf-'+key);
-    }
+    this.clearBodyAppearance(document.body, this.appliedAppearance);
+    for (const [doc, applied] of this.popoutDocs || []) this.clearBodyAppearance(doc.body, applied);
+    this.popoutDocs?.clear();
     this.appliedAppearance = null;
   }
 
   applySettings() {
     if (this.stopped) return;
-    for (const [key, [variable, unit]] of Object.entries(CSS_SETTINGS)) document.body.style.setProperty(variable, this.settings[key] + unit);
-    // Obsidian keeps the size on the device when per-vault font syncing is off.
-    // An explicitly chosen 16px is also a preference, even though it is native's default.
-    const useBookSize = this.app.vault?.getConfig?.('baseFontSize') == null
-      && this.app.loadLocalStorage?.('base-font-size') == null;
-    document.body.classList.toggle('nf-book-size', useBookSize);
-    document.body.classList.toggle('nf-line-numbers', Boolean(this.app.vault?.getConfig?.('showLineNumber')));
     document.body.classList.toggle('tp-no-outline-fade', this.settings.fadeSize === 0);
     document.body.classList.toggle('tp-no-file-fade', this.settings.fileFade === 0);
+    this.syncBodyLayoutFlags(document.body);
     this.applyThemeOverrides();
     this.focusMode?.syncOptions?.();
     this.recentDocuments?.syncOptions?.();
@@ -637,6 +693,8 @@ module.exports = class PersonalUI extends Plugin {
     for (const event of ['layout-change', 'active-leaf-change', 'file-open', 'resize']) this.activeEvents.push(this.app.workspace.on(event, () => this.schedule()));
     if (!this.resizeRegistered && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', this.onResize);
+      window.addEventListener('focus', this.onResize);
+      window.addEventListener('fullscreenchange', this.onResize);
       this.manualResizeAttached = true;
     }
     this.bar = this.createNode('div', 'tp-global-bar');
@@ -675,8 +733,8 @@ module.exports = class PersonalUI extends Plugin {
     // The header is fixed to this slot, whose width can change independently.
     this.resize.observe(this.center);
     this.resize.observe(this.bar);
-    for (const side of ['.mod-left-split', '.mod-right-split']) {
-      const el = document.querySelector('.workspace-split' + side);
+    for (const selector of ['.workspace-split.mod-left-split', '.workspace-split.mod-right-split', '.titlebar-button-container.mod-left', '.titlebar-button-container.mod-right']) {
+      const el = document.querySelector(selector);
       if (el) this.resize.observe(el);
     }
   }
@@ -707,15 +765,21 @@ module.exports = class PersonalUI extends Plugin {
 
   syncTopbarPins() {
     if (!this.right) return 0;
-    const pinned = this.settings?.topbarPins ? ToolbarModel.normalizePrefs(this.toolbarPrefs).pinned.slice(0, 3) : [];
+    const pinned = this.settings?.topbarPins ? ToolbarModel.normalizePrefs(this.toolbarPrefs).pinned : [];
     let resolved = [];
     if (pinned.length) {
       const hasCustomCatalog = Object.hasOwn(this, 'getLauncherItems');
       if (hasCustomCatalog) {
         const items = this.getLauncherItems();
-        resolved = pinned.map(id => items.find(i => i.id === id && typeof i.run === 'function')).filter(Boolean);
+        resolved = pinned.map(id => items.find(i => i.id === id && typeof i.run === 'function')).filter(Boolean).slice(0, 3);
       } else {
-        resolved = pinned.map(id => this.resolvePinnedItem(id)).filter(Boolean);
+        for (const id of pinned) {
+          const item = this.resolvePinnedItem(id);
+          if (item) {
+            resolved.push(item);
+            if (resolved.length === 3) break;
+          }
+        }
       }
     }
     if (!resolved.length) {
@@ -743,7 +807,7 @@ module.exports = class PersonalUI extends Plugin {
   }
 
   framelessInsets() {
-    if (!document.body.classList.contains('is-hidden-frameless')) return { left: 0, right: 0 };
+    if (!document.body.classList.contains('is-hidden-frameless') || document.body.classList.contains('is-fullscreen')) return { left: 0, right: 0 };
     const mac = document.body.classList.contains('mod-macos');
     const measure = (sel, fallback) => {
       const w = document.querySelector(sel)?.getBoundingClientRect?.().width || 0;
@@ -806,6 +870,11 @@ module.exports = class PersonalUI extends Plugin {
       } else {
         const textEl = this.fallback.querySelector?.('span:last-child');
         if (textEl && textEl.textContent !== label) textEl.textContent = label;
+      }
+    }
+    if (this.tabFadeListeners) {
+      for (const [strip, dispose] of [...this.tabFadeListeners]) {
+        if (!strip?.isConnected) { dispose(); this.tabFadeListeners.delete(strip); }
       }
     }
     for (const tabs of groups) this.revealSelectedTab(tabs);
@@ -982,6 +1051,8 @@ module.exports = class PersonalUI extends Plugin {
     this.activeEvents = [];
     if (this.manualResizeAttached && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', this.onResize);
+      window.removeEventListener('focus', this.onResize);
+      window.removeEventListener('fullscreenchange', this.onResize);
       this.manualResizeAttached = false;
     }
     this.closeMenu();

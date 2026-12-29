@@ -57,7 +57,17 @@ function focusLineNumbers(text, selections) {
 }
 function countFocusWords(text) {
   if (!text) return { count: 0, minutes: 0 };
-  const clean = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  const clean = text
+    .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/%%[\s\S]*?%%/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/!\[\[[^\]]*\]\]/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1')
+    .replace(/\[\[([^\]]+)\]\]/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, ' ');
   const cjk = (clean.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
   const latin = (clean.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
   const count = cjk + latin;
@@ -72,6 +82,49 @@ function createFocusMode(plugin, options = {}) {
   const doc = options.document || document, win = doc.defaultView, ws = plugin.app.workspace;
   let active = false, paragraph = false, typewriter = false, outlineShown = false, leaf = null, hotzone = null, controls = null, toast = null, wordBadge = null, toastTimer = 0, noteFocus = null;
   let destroyed = false, rightSnapshot = null, internalNavigation = 0, outlinePending = false, outlineLeaf = null, epoch = 0;
+  let enteredFullscreen = false, fullscreenEntered = false;
+  function isNativeFullscreen() {
+    return Boolean(doc.fullscreenElement || doc.body?.classList?.contains('is-fullscreen'));
+  }
+  function requestFocusFullscreen(run) {
+    if (isNativeFullscreen() || typeof doc.documentElement?.requestFullscreen !== 'function') return;
+    enteredFullscreen = true;
+    fullscreenEntered = false;
+    Promise.resolve(doc.documentElement.requestFullscreen()).then(() => {
+      if (!active || destroyed || epoch !== run) {
+        enteredFullscreen = false;
+        fullscreenEntered = false;
+        if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
+          Promise.resolve(doc.exitFullscreen()).catch(() => {});
+        }
+        return;
+      }
+      if (doc.fullscreenElement) fullscreenEntered = true;
+    }).catch(() => {
+      if (epoch === run) {
+        enteredFullscreen = false;
+        fullscreenEntered = false;
+      }
+    });
+  }
+  function exitFocusFullscreen() {
+    const ownedFullscreen = enteredFullscreen;
+    enteredFullscreen = false;
+    fullscreenEntered = false;
+    if (ownedFullscreen && doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
+      Promise.resolve(doc.exitFullscreen()).catch(() => {});
+    }
+  }
+  function onFullscreenChange() {
+    if (!active || !enteredFullscreen) return;
+    if (doc.fullscreenElement) {
+      fullscreenEntered = true;
+    } else if (fullscreenEntered) {
+      enteredFullscreen = false;
+      fullscreenEntered = false;
+      api.exit();
+    }
+  }
   function rightOutlines() {
     return ws.getLeavesOfType('outline').filter(item => item.containerEl?.ownerDocument === doc &&
       (item.getRoot?.() === ws.rightSplit || ws.rightSplit?.containerEl?.contains(item.containerEl)));
@@ -129,6 +182,60 @@ function createFocusMode(plugin, options = {}) {
   const docGroupCache = new WeakMap();
   const editorEnabled = view => active && paragraph && !destroyed && view.dom.ownerDocument===doc && !!leaf?.containerEl.contains(view.dom);
   const typewriterEnabled = view => active && typewriter && !destroyed && view.dom.ownerDocument===doc && !!leaf?.containerEl.contains(view.dom);
+  const POINTER_CENTER_DELAY = typeof options.pointerCenterDelay === 'number' ? options.pointerCenterDelay : 220;
+  let pointerDown = false, pendingPointerView = null, pointerCenterTimer = 0;
+  let readingCenterTimer = 0, readingScrollLock = false, readingScrollTimer = 0;
+  function clearPointerCenterTimer() {
+    if (pointerCenterTimer) { win.clearTimeout(pointerCenterTimer); pointerCenterTimer = 0; }
+  }
+  function clearReadingCenterTimer() {
+    if (readingCenterTimer) { win.clearTimeout(readingCenterTimer); readingCenterTimer = 0; }
+  }
+  function clearReadingScrollLock() {
+    readingScrollLock = false;
+    if (readingScrollTimer) { win.clearTimeout(readingScrollTimer); readingScrollTimer = 0; }
+  }
+  function lockReadingScroll(durationMs) {
+    clearReadingScrollLock();
+    readingScrollLock = true;
+    readingScrollTimer = win.setTimeout(() => { readingScrollTimer = 0; readingScrollLock = false; }, durationMs);
+  }
+  function scrollContainer(scroller, targetTop, smooth) {
+    const top = Math.max(0, targetTop);
+    const reduced = Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    if (smooth && !reduced && typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({ top, behavior: 'smooth' });
+      return true;
+    }
+    scroller.scrollTop = top;
+    return false;
+  }
+  function schedulePointerCenter(view) {
+    clearPointerCenterTimer();
+    if (!view || !typewriterEnabled(view)) return;
+    pointerCenterTimer = win.setTimeout(() => {
+      pointerCenterTimer = 0;
+      if (!pointerDown && typewriterEnabled(view)) centerEditor(view, { smooth: true });
+    }, POINTER_CENTER_DELAY);
+  }
+  function onPointerDown() {
+    pointerDown = true;
+    clearPointerCenterTimer();
+    clearReadingCenterTimer();
+    clearReadingScrollLock();
+  }
+  function onPointerUp() {
+    if (!pointerDown) return;
+    pointerDown = false;
+    const view = pendingPointerView;
+    pendingPointerView = null;
+    if (view) schedulePointerCenter(view);
+  }
+  function onManualScrollInput() {
+    clearPointerCenterTimer();
+    clearReadingCenterTimer();
+    clearReadingScrollLock();
+  }
   function groupsForDoc(cmDoc) {
     let cached = docGroupCache.get(cmDoc);
     if (!cached) {
@@ -137,25 +244,42 @@ function createFocusMode(plugin, options = {}) {
     }
     return cached;
   }
-  function centerEditor(view) {
-    if (!typewriterEnabled(view)) return;
-    const head = view.state?.selection?.main?.head;
+  function centerEditor(view, { smooth = false } = {}) {
+    if (!typewriterEnabled(view) || pointerDown) return;
+    const sel = view.state?.selection?.main;
+    if (!sel || sel.empty === false || (sel.from != null && sel.to != null && sel.from !== sel.to)) return;
+    const head = sel.head;
     if (head == null) return;
     const coords = view.coordsAtPos?.(head), scroller = view.scrollDOM;
     if (!coords || !scroller) return;
     const rect = scroller.getBoundingClientRect();
     if (!rect.height) return;
     const delta = coords.top - (rect.top + rect.height * 0.45);
-    if (Math.abs(delta) > 4) scroller.scrollTop += delta;
+    if (Math.abs(delta) > 4) scrollContainer(scroller, scroller.scrollTop + delta, smooth);
   }
-  function centerReading(block) {
+  function centerReading(block, { smooth = false } = {}) {
     if (!active || !typewriter || !block?.isConnected) return;
     const scroller = block.closest?.('.markdown-preview-view');
     if (!scroller) return;
     const sRect = scroller.getBoundingClientRect(), bRect = block.getBoundingClientRect();
     if (!sRect.height) return;
-    const delta = (bRect.top + bRect.height * 0.35) - (sRect.top + sRect.height * 0.45);
-    if (Math.abs(delta) > 8) scroller.scrollTop += delta;
+    const anchorOffset = Math.min(bRect.height * 0.35, sRect.height * 0.25);
+    const delta = (bRect.top + anchorOffset) - (sRect.top + sRect.height * 0.45);
+    if (Math.abs(delta) > 8) {
+      const usedSmooth = scrollContainer(scroller, scroller.scrollTop + delta, smooth);
+      lockReadingScroll(usedSmooth ? 500 : 120);
+    }
+  }
+  function scheduleReadingCenter(block) {
+    clearReadingCenterTimer();
+    if (!active || !typewriter || !block?.isConnected) return;
+    readingCenterTimer = win.setTimeout(() => {
+      readingCenterTimer = 0;
+      if (!active || !typewriter || pointerDown || readingCurrent !== block || !block?.isConnected) return;
+      const sel = doc.getSelection();
+      if (sel && !sel.isCollapsed && readingHost?.contains(sel.anchorNode)) return;
+      centerReading(block, { smooth: true });
+    }, POINTER_CENTER_DELAY);
   }
   function updateWordBadge(overrideText) {
     if (!active || !wordBadge) return;
@@ -213,7 +337,19 @@ function createFocusMode(plugin, options = {}) {
             this.wasEnabled = nowEnabled;
             this.decorations = decorations(update.view);
           }
-          if ((update.selectionSet || update.docChanged) && typewriterEnabled(update.view)) frame(() => centerEditor(update.view));
+          if ((update.selectionSet || update.docChanged) && typewriterEnabled(update.view)) {
+            const isPointer = pointerDown || update.transactions.some(tr => tr.isUserEvent?.('select.pointer'));
+            if (pointerDown) {
+              clearPointerCenterTimer();
+              pendingPointerView = update.view;
+            } else if (isPointer) {
+              schedulePointerCenter(update.view);
+            } else {
+              clearPointerCenterTimer();
+              pendingPointerView = null;
+              frame(() => centerEditor(update.view));
+            }
+          }
           if (update.docChanged && active && wordBadge && leaf?.containerEl.contains(update.view.dom)) {
             scheduleWordBadge(update.view);
           }
@@ -229,6 +365,8 @@ function createFocusMode(plugin, options = {}) {
   const readingBlocks = new Set(), readingListeners = [];
   function clearReading() {
     if (readingFrame) { win.cancelAnimationFrame(readingFrame); frames.delete(readingFrame); readingFrame = 0; }
+    clearReadingCenterTimer();
+    clearReadingScrollLock();
     readingObserver?.disconnect();readingObserver=null;
     for (const remove of readingListeners) remove();readingListeners.length=0;
     for (const block of readingBlocks) {unmark(block,'tp-focus-block');unmark(block,'tp-focus-current');}
@@ -249,14 +387,29 @@ function createFocusMode(plugin, options = {}) {
     const clicked=blocks.find(block => block.contains(event?.target));
     if (clicked) readingCurrent=clicked;
     const selection=doc.getSelection(), selected=[];
-    if (selection?.rangeCount && host?.contains(selection.anchorNode)) {
+    const hasSelection = Boolean(selection?.rangeCount && !selection.isCollapsed && host?.contains(selection.anchorNode));
+    if (hasSelection) {
       const range=selection.getRangeAt(0);
       for (const block of blocks) if (range.intersectsNode(block)) selected.push(block);
     }
     if (selected.length) readingCurrent=selected[0];
     else if (!clicked && (!readingCurrent || event?.type==='scroll' || (event?.type==='keyup' && /^(Arrow|Page|Home|End| )/.test(event.key)))) {
-      const scroller=host?.closest('.markdown-preview-view'),top=scroller?.getBoundingClientRect().top || 0;
-      readingCurrent=blocks.find(block => block.getBoundingClientRect().bottom>top) || readingCurrent;
+      const scroller=host?.closest('.markdown-preview-view');
+      const sRect=scroller?.getBoundingClientRect();
+      const top=sRect?.top || 0;
+      if (typewriter && sRect?.height) {
+        const focusY = top + sRect.height * 0.45;
+        const visible = blocks.filter(block => {
+          const r = block.getBoundingClientRect();
+          return r.bottom > top && r.top < sRect.bottom;
+        });
+        readingCurrent = visible.find(block => {
+          const r = block.getBoundingClientRect();
+          return r.top <= focusY && r.bottom >= focusY;
+        }) || visible[0] || blocks.find(block => block.getBoundingClientRect().bottom > top) || readingCurrent;
+      } else {
+        readingCurrent=blocks.find(block => block.getBoundingClientRect().bottom>top) || readingCurrent;
+      }
     }
     if (!blocks.includes(readingCurrent)) readingCurrent=blocks[0] || null;
     if (readingCurrent) mark(host,'tp-paragraph-host');else unmark(host,'tp-paragraph-host');
@@ -264,14 +417,21 @@ function createFocusMode(plugin, options = {}) {
       readingBlocks.add(block);mark(block,'tp-focus-block');
       if (selected.length ? selected.includes(block) : block===readingCurrent) mark(block,'tp-focus-current');else unmark(block,'tp-focus-current');
     }
-    if (clicked && typewriter) frame(() => centerReading(clicked));
+    if (clicked && typewriter && !hasSelection) scheduleReadingCenter(clicked);
   }
   function startReading() {
     const host=leaf.view.containerEl;
-    const onScroll = event => scheduleReadingSync(event);
+    const onScroll = event => {
+      if (readingScrollLock) return;
+      scheduleReadingSync(event);
+    };
+    const onKeyup = event => {
+      if (/^(Arrow|Page|Home|End| )/.test(event.key)) clearReadingScrollLock();
+      syncReading(event);
+    };
     for (const [target,type,fn,capture] of [
       [host,'click',syncReading,false],
-      [host,'keyup',syncReading,false],
+      [host,'keyup',onKeyup,false],
       [host,'scroll',onScroll,true],
       [doc,'selectionchange',syncReading,false]
     ]) {
@@ -344,6 +504,8 @@ function createFocusMode(plugin, options = {}) {
     }
   }
   function retarget(nextLeaf) {
+    clearPointerCenterTimer();
+    pendingPointerView = null;
     clearReading();
     clearLeafMarks();
     leaf = nextLeaf;
@@ -430,12 +592,14 @@ function createFocusMode(plugin, options = {}) {
       }
       leaf = target;
       rightSnapshot=snapshotRight();epoch++;
+      const run = epoch;
       noteFocus=leaf.containerEl.contains(doc.activeElement) ? doc.activeElement : null;
       preserveScroll(() => {
         active=true;mark(doc.body,'tp-focus-mode');
         if (plugin.settings?.focusShowTitle) mark(doc.body,'tp-focus-show-title');
         applyLeafMarks(leaf);makeControls();showEntryHint();syncWordBadge();
       });
+      requestFocusFullscreen(run);
       if (plugin.settings?.focusDefaultParagraph && !paragraph) api.toggleParagraph();
       if (plugin.settings?.focusDefaultTypewriter && !typewriter) api.toggleTypewriter();
       return true;
@@ -444,7 +608,7 @@ function createFocusMode(plugin, options = {}) {
       if (!active) return;
       const returnFocus=controls?.contains(doc.activeElement);
       if (rightSnapshot) rightSnapshot.returnLeaf=ws.activeLeaf===outlineLeaf ? leaf : ws.activeLeaf;
-      epoch++;cancelFrames();clearToast();clearWordBadgeTimer();preserveScroll(() => {
+      epoch++;pointerDown=false;pendingPointerView=null;clearPointerCenterTimer();clearReadingCenterTimer();clearReadingScrollLock();cancelFrames();clearToast();clearWordBadgeTimer();exitFocusFullscreen();preserveScroll(() => {
         active=false;paragraph=false;typewriter=false;outlineShown=false;clearReading();refreshEditors();hotzone?.remove();hotzone=null;controls=null;wordBadge?.remove();wordBadge=null;clearOwned();
         restoreRight(rightSnapshot,rightSnapshot?.returnLeaf);rightSnapshot=null;outlineLeaf=null;
       });
@@ -468,6 +632,10 @@ function createFocusMode(plugin, options = {}) {
         for (const view of editors) frame(() => centerEditor(view));
         if (readingCurrent) frame(() => centerReading(readingCurrent));
       } else {
+        clearPointerCenterTimer();
+        pendingPointerView = null;
+        clearReadingCenterTimer();
+        clearReadingScrollLock();
         unmark(doc.body,'tp-focus-typewriter');
       }
       updateButtons();return typewriter;
@@ -522,14 +690,23 @@ function createFocusMode(plugin, options = {}) {
       }
       if (!eligible(leaf) || (!internalNavigation && ws.activeLeaf !== leaf && !allowedOutline)) api.exit();
     },
-    destroy(){destroyed=true;api.exit();cancelFrames();clearToast();clearWordBadgeTimer();doc.removeEventListener('keydown',keydown,true);for (const ref of refs) ws.offref(ref);refs.length=0;}
+    destroy(){destroyed=true;api.exit();cancelFrames();clearToast();clearWordBadgeTimer();clearPointerCenterTimer();clearReadingCenterTimer();clearReadingScrollLock();doc.removeEventListener('keydown',keydown,true);doc.removeEventListener('fullscreenchange',onFullscreenChange);doc.removeEventListener('pointerdown',onPointerDown,true);doc.removeEventListener('mousedown',onPointerDown,true);doc.removeEventListener('wheel',onManualScrollInput,true);doc.removeEventListener('touchstart',onManualScrollInput,true);win.removeEventListener('pointerup',onPointerUp,true);win.removeEventListener('mouseup',onPointerUp,true);win.removeEventListener('pointercancel',onPointerUp,true);win.removeEventListener('blur',onPointerUp);for (const ref of refs) ws.offref(ref);refs.length=0;}
   };
   registerEditor();
   // CM consumes even an otherwise idle Escape; decide before its bubble handlers.
   // Native popups/search and composing input still retain the key in keydown().
   doc.addEventListener('keydown',keydown,true);
+  doc.addEventListener('fullscreenchange',onFullscreenChange);
+  doc.addEventListener('pointerdown',onPointerDown,true);
+  doc.addEventListener('mousedown',onPointerDown,true);
+  doc.addEventListener('wheel',onManualScrollInput,{capture:true,passive:true});
+  doc.addEventListener('touchstart',onManualScrollInput,{capture:true,passive:true});
+  win.addEventListener('pointerup',onPointerUp,true);
+  win.addEventListener('mouseup',onPointerUp,true);
+  win.addEventListener('pointercancel',onPointerUp,true);
+  win.addEventListener('blur',onPointerUp);
   for (const event of ['active-leaf-change','layout-change','css-change']) refs.push(ws.on(event,() => api.validate()));
   for (const event of ['window-open','window-close']) refs.push(ws.on(event,() => api.exit()));
   return api;
 }
-module.exports = {createFocusMode, focusLineNumbers};
+module.exports = {createFocusMode, focusLineNumbers, countFocusWords};

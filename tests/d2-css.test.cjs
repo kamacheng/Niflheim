@@ -100,4 +100,17 @@ test('D2 vault can shrink and narrow viewport retains direct global controls',()
   assert.match(css,/@media\s*\(max-width:\s*600px\)/);
   assert.match(css,/grid-template-columns:\s*minmax\(52px,\s*min\(22vw,\s*110px\)\)\s*minmax\(0,\s*1fr\)\s*minmax\(120px,\s*auto\)/);
   assert.doesNotMatch(css,/\.tp-global-right[^{}]*\{[^{}]*display:\s*none/);
+  const tbContainer=rule('body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar-button-container');
+  assert.match(tbContainer,/align-items:\s*stretch/);
+  assert.match(tbContainer,/-webkit-app-region:\s*no-drag/);
+  const tbButton=rule('body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar-button');
+  assert.match(tbButton,/height:\s*100%/);
+  assert.match(tbButton,/-webkit-app-region:\s*no-drag/);
+  const rightCutout=rule('body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.mod-macos) .tp-global-bar::after');
+  assert.match(rightCutout,/-webkit-app-region:\s*no-drag/);
+  assert.match(rightCutout,/z-index:\s*17/);
+  assert.doesNotMatch(rightCutout,/pointer-events:\s*none/);
+  const globalSides=rule(':where(body.nf-active) .tp-global-left, :where(body.nf-active) .tp-global-right');
+  assert.match(globalSides,/z-index:\s*16/);
+  assert.match(cleanCss,/@media\s+print\s*\{[\s\S]*:is\(h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6\)::after[\s\S]*display:\s*none[\s\S]*\.tp-global-bar[\s\S]*display:\s*none/);
 });

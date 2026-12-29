@@ -287,3 +287,220 @@ test('Phase 2 focus upgrades: same-group navigation keeps focus, typewriter togg
   assert.equal(f.notices.length, beforeNotices + 1);
   c.destroy();f.dom.window.close();
 });
+test('countFocusWords excludes frontmatter, markdown embeds, URLs, comments and HTML tags while keeping link labels', () => {
+  const fn = source().countFocusWords;
+  assert.equal(typeof fn, 'function');
+  const sample = [
+    '---',
+    'title: Frontmatter Words Ignored',
+    'tags: [one, two]',
+    '---',
+    '<!-- hidden html comment -->',
+    '%% hidden obsidian comment %%',
+    '![diagram](resources/img_01/screenshot.png)',
+    '![[embedded-image.png|400]]',
+    '查看 [设计文档](https://example.com/a/b/c?x=1) 与 [[Folder/Target|核心规范]] 和 [[术语表]]',
+    '裸链接 https://docs.obsidian.md/Home 不应计入',
+    '<div>段落</div> 中 a < b && c > d 保留'
+  ].join('\n');
+  const res = fn(sample);
+  // Counted CJK: 查看设计文档与核心规范和术语表裸链接不应计入段落中保留 = 27
+  // Counted Latin: a, b, c, d = 4 -> total 31
+  assert.equal(res.count, 31);
+  assert.equal(res.minutes, 1);
+  assert.deepEqual(fn(''), { count: 0, minutes: 0 });
+});
+test('typewriter mode pauses auto-centering during non-empty text selection and resumes on collapsed cursor', () => {
+  const f = fixture(), previous = { window: global.window, document: global.document, MutationObserver: global.MutationObserver };
+  Object.assign(global, { window: f.dom.window, document: f.document, MutationObserver: f.dom.window.MutationObserver });
+  const cmView = require(path.join(deps, '@codemirror/view')), cmState = require(path.join(deps, '@codemirror/state'));
+  const c = f.create();
+  const parent = f.document.createElement('div');
+  f.leaf.view.containerEl.append(parent);
+  const view = new cmView.EditorView({ state: cmState.EditorState.create({ doc: 'alpha beta gamma\nsecond line\nthird line', extensions: f.extensions }), parent });
+  try {
+    view.scrollDOM.getBoundingClientRect = () => ({ top: 0, height: 400 });
+    view.coordsAtPos = () => ({ top: 320, bottom: 340 });
+    view.scrollDOM.scrollTop = 100;
+    c.enter();
+    c.toggleTypewriter();
+    f.flush();
+    // Collapsed cursor centers smoothly (320 - 180 = +140 -> 240).
+    assert.equal(view.scrollDOM.scrollTop, 240);
+    // Drag-selecting text (non-empty selection) must NOT jump scrollTop.
+    view.scrollDOM.scrollTop = 100;
+    view.dispatch({ selection: { anchor: 0, head: 10 } });
+    f.flush();
+    assert.equal(view.scrollDOM.scrollTop, 100);
+    // Collapsing the cursor resumes typewriter centering.
+    view.dispatch({ selection: { anchor: 10 } });
+    f.flush();
+    assert.equal(view.scrollDOM.scrollTop, 240);
+  } finally {
+    c.destroy();
+    view.destroy();
+    f.dom.window.close();
+    Object.assign(global, previous);
+  }
+});
+test('focus mode enters OS fullscreen automatically, exits on Esc/fullscreenchange, preserves pre-existing fullscreen, and handles pending exit race', async () => {
+  const f = fixture(), c = f.create();
+  let fsEl = null, reqCalls = 0, exitCalls = 0;
+  Object.defineProperty(f.document, 'fullscreenElement', { configurable: true, get: () => fsEl });
+  f.document.documentElement.requestFullscreen = async () => {
+    reqCalls++;
+    fsEl = f.document.documentElement;
+    f.document.dispatchEvent(new f.dom.window.Event('fullscreenchange'));
+  };
+  f.document.exitFullscreen = async () => {
+    exitCalls++;
+    fsEl = null;
+    f.document.dispatchEvent(new f.dom.window.Event('fullscreenchange'));
+  };
+  // 1. Enter requests fullscreen; exit releases it.
+  assert.equal(c.enter(), true);
+  await Promise.resolve();
+  assert.equal(reqCalls, 1);
+  assert.equal(fsEl, f.document.documentElement);
+  c.exit();
+  await Promise.resolve();
+  assert.equal(exitCalls, 1);
+  assert.equal(fsEl, null);
+
+  // 2. External fullscreen exit (e.g. Electron Esc or F11) exits focus mode cleanly in one step.
+  assert.equal(c.enter(), true);
+  await Promise.resolve();
+  assert.equal(reqCalls, 2);
+  fsEl = null;
+  f.document.dispatchEvent(new f.dom.window.Event('fullscreenchange'));
+  assert.equal(c.active, false);
+  assert.equal(exitCalls, 1);
+
+  // 3. Pre-existing F11 fullscreen (is-fullscreen) is preserved untouched.
+  f.document.body.classList.add('is-fullscreen');
+  assert.equal(c.enter(), true);
+  await Promise.resolve();
+  assert.equal(reqCalls, 2);
+  c.exit();
+  await Promise.resolve();
+  assert.equal(exitCalls, 1);
+  f.document.body.classList.remove('is-fullscreen');
+
+  // 4. Stale pending requestFullscreen resolving after exit() immediately exits fullscreen.
+  let settle;
+  f.document.documentElement.requestFullscreen = () => new Promise(resolve => { settle = resolve; });
+  assert.equal(c.enter(), true);
+  c.exit();
+  fsEl = f.document.documentElement;
+  settle();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(exitCalls, 2);
+  assert.equal(fsEl, null);
+
+  c.destroy();
+  f.dom.window.close();
+});
+test('reading typewriter click keeps Paragraph A selected despite programmatic scroll event and cancels jump on double-click', async () => {
+  const f = fixture();
+  const c = source().createFocusMode(f.plugin, { ...f.options, pointerCenterDelay: 20 });
+  const section = f.document.querySelector('.markdown-preview-section');
+  const scroller = f.document.querySelector('.markdown-preview-view');
+  const paraC = f.document.createElement('div');
+  paraC.innerHTML = '<p>Third paragraph</p>';
+  section.append(paraC);
+  const [paraB, paraA] = section.children;
+  scroller.scrollTop = 100;
+  scroller.getBoundingClientRect = () => ({ top: 0, bottom: 500, height: 500 });
+  // Simulate dynamic positions relative to scrollTop: paraB is at top of viewport, paraA is lower down.
+  paraB.getBoundingClientRect = () => ({ top: 120 - scroller.scrollTop, bottom: 180 - scroller.scrollTop, height: 60 });
+  paraA.getBoundingClientRect = () => ({ top: 440 - scroller.scrollTop, bottom: 500 - scroller.scrollTop, height: 60 });
+  paraC.getBoundingClientRect = () => ({ top: 640 - scroller.scrollTop, bottom: 700 - scroller.scrollTop, height: 60 });
+
+  c.enter();
+  c.toggleParagraph();
+  c.toggleTypewriter();
+  f.flush();
+
+  // Click Paragraph A: should highlight Paragraph A immediately, NOT jump before settle.
+  const beforeScroll = scroller.scrollTop;
+  paraA.querySelector('p').dispatchEvent(new f.dom.window.MouseEvent('click', { bubbles: true }));
+  assert.ok(paraA.classList.contains('tp-focus-current'));
+  assert.equal(paraB.classList.contains('tp-focus-current'), false);
+  assert.equal(scroller.scrollTop, beforeScroll);
+
+  // After settle delay, centerReading scrolls Paragraph A to center and fires a scroll event.
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.ok(scroller.scrollTop > beforeScroll, 'Paragraph A should scroll toward center');
+  scroller.dispatchEvent(new f.dom.window.Event('scroll'));
+  f.flush();
+  // Programmatic scroll MUST NOT steal focus back to top-of-viewport Paragraph B!
+  assert.ok(paraA.classList.contains('tp-focus-current'), 'Paragraph A must remain focused after programmatic centering scroll');
+  assert.equal(paraB.classList.contains('tp-focus-current'), false);
+
+  // Double-click: a second mousedown before settle cancels pending scroll so viewport does not jump.
+  const settledScroll = scroller.scrollTop;
+  paraC.querySelector('p').dispatchEvent(new f.dom.window.MouseEvent('click', { bubbles: true }));
+  f.document.dispatchEvent(new f.dom.window.MouseEvent('mousedown', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(scroller.scrollTop, settledScroll);
+  f.dom.window.dispatchEvent(new f.dom.window.MouseEvent('mouseup', { bubbles: true }));
+
+  // Manual wheel scrolling clears programmatic lock and highlights the block crossing the center focus band.
+  f.document.dispatchEvent(new f.dom.window.Event('wheel', { bubbles: true }));
+  scroller.scrollTop = 450; // paraC spans 190..250, crossing 45% (225)
+  scroller.dispatchEvent(new f.dom.window.Event('scroll'));
+  f.flush();
+  assert.ok(paraC.classList.contains('tp-focus-current'));
+
+  c.destroy();
+  f.dom.window.close();
+});
+test('editor typewriter defers mouse-click centering until mouseup settle so clicking or double-clicking never yanks under cursor', async () => {
+  const f = fixture(), previous = { window: global.window, document: global.document, MutationObserver: global.MutationObserver };
+  Object.assign(global, { window: f.dom.window, document: f.document, MutationObserver: f.dom.window.MutationObserver });
+  const cmView = require(path.join(deps, '@codemirror/view')), cmState = require(path.join(deps, '@codemirror/state'));
+  const c = source().createFocusMode(f.plugin, { ...f.options, pointerCenterDelay: 20 });
+  const parent = f.document.createElement('div');
+  f.leaf.view.containerEl.append(parent);
+  const view = new cmView.EditorView({ state: cmState.EditorState.create({ doc: 'paragraph A\n\nparagraph B\n\nparagraph C', extensions: f.extensions }), parent });
+  try {
+    view.scrollDOM.getBoundingClientRect = () => ({ top: 0, height: 400 });
+    view.coordsAtPos = () => ({ top: 320, bottom: 340 });
+    view.scrollDOM.scrollTop = 100;
+    c.enter();
+    c.toggleTypewriter();
+    f.flush();
+    assert.equal(view.scrollDOM.scrollTop, 240);
+
+    // Simulate clicking Paragraph A: mousedown + selection change MUST NOT jump while mouse button is held down.
+    view.scrollDOM.scrollTop = 100;
+    f.document.dispatchEvent(new f.dom.window.MouseEvent('mousedown', { bubbles: true }));
+    view.dispatch({ selection: { anchor: 14 }, userEvent: 'select.pointer' });
+    f.flush();
+    assert.equal(view.scrollDOM.scrollTop, 100, 'must not scroll while mouse button is still down');
+
+    // Release mouse button: still waits for settle delay so double-click is safe.
+    f.dom.window.dispatchEvent(new f.dom.window.MouseEvent('mouseup', { bubbles: true }));
+    assert.equal(view.scrollDOM.scrollTop, 100);
+
+    // Second click arrives before settle -> cancels centering and selects word cleanly without scrolling.
+    f.document.dispatchEvent(new f.dom.window.MouseEvent('mousedown', { bubbles: true }));
+    view.dispatch({ selection: { anchor: 14, head: 23 }, userEvent: 'select.pointer' });
+    f.dom.window.dispatchEvent(new f.dom.window.MouseEvent('mouseup', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(view.scrollDOM.scrollTop, 100, 'double-click word selection must not jump');
+
+    // Clean single click: after mouseup + settle delay, collapsed cursor centers smoothly.
+    f.document.dispatchEvent(new f.dom.window.MouseEvent('mousedown', { bubbles: true }));
+    view.dispatch({ selection: { anchor: 0 }, userEvent: 'select.pointer' });
+    f.dom.window.dispatchEvent(new f.dom.window.MouseEvent('mouseup', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(view.scrollDOM.scrollTop, 240);
+  } finally {
+    c.destroy();
+    view.destroy();
+    f.dom.window.close();
+    Object.assign(global, previous);
+  }
+});

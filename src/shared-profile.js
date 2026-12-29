@@ -15,10 +15,57 @@ function createSharedProfile(plugin, model, toolbar) {
   const current = () => snapshot(plugin.settings,plugin.presets,plugin.toolbarPrefs);
   const digest = data => require('node:crypto').createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
+  const isPlainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  function validateSettingsObject(raw, normalized) {
+    if (!isPlainObj(raw)) return false;
+    const { isDeepStrictEqual } = require('node:util');
+    for (const [key, val] of Object.entries(raw)) {
+      if (!Object.hasOwn(normalized, key)) return false;
+      if (!isDeepStrictEqual(normalized[key], val)) return false;
+    }
+    return true;
+  }
   function validate(input) {
-    const clean = snapshot(input?.settings,input?.savedPresets,input?.toolbarPrefs);
-    if (!require('node:util').isDeepStrictEqual(clean,input))
+    const { isDeepStrictEqual } = require('node:util');
+    if (!isPlainObj(input) || input.schema !== 1) throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+    for (const key of Object.keys(input)) {
+      if (key !== 'schema' && key !== 'settings' && key !== 'savedPresets' && key !== 'toolbarPrefs') {
+        throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      }
+    }
+    const clean = snapshot(input.settings, input.savedPresets, input.toolbarPrefs);
+    if (!validateSettingsObject(input.settings, clean.settings)) {
       throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+    }
+    if (!Array.isArray(input.savedPresets) || input.savedPresets.length !== clean.savedPresets.length) {
+      throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+    }
+    for (let i = 0; i < input.savedPresets.length; i++) {
+      const rawPreset = input.savedPresets[i], cleanPreset = clean.savedPresets[i];
+      if (!isPlainObj(rawPreset) || rawPreset.id !== cleanPreset.id || rawPreset.name !== cleanPreset.name) {
+        throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      }
+      for (const key of Object.keys(rawPreset)) {
+        if (key !== 'id' && key !== 'name' && key !== 'settings') {
+          throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+        }
+      }
+      if (!validateSettingsObject(rawPreset.settings, cleanPreset.settings)) {
+        throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      }
+    }
+    if (!isPlainObj(input.toolbarPrefs)) {
+      throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+    }
+    for (const [key, val] of Object.entries(input.toolbarPrefs)) {
+      if (key === 'pinned') {
+        if (!isDeepStrictEqual(clean.toolbarPrefs.pinned, val)) throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      } else if (key === 'hiddenSidebarViews') {
+        if (!isDeepStrictEqual(clean.toolbarPrefs.hiddenSidebarViews || [], val)) throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      } else {
+        throw new Error(t('同步文件格式或版本不匹配，已保留本地设置。'));
+      }
+    }
     return clean;
   }
   async function read() {

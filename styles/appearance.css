@@ -1133,6 +1133,7 @@ body:where(.nf-active).styled-scrollbars .workspace-leaf-content[data-type="outl
 /* 02 · One header. Companion reuses native tabs and vault controls.
  * Every rule is gated: disabling it restores the previous native layout. */
 body.tp-toolbar-enabled .tp-global-bar {
+  position: relative;
   display: grid;
   grid-template-columns: var(--tp-left-width, 220px) minmax(0, 1fr) var(--tp-right-width, 210px);
   flex: 0 0 44px;
@@ -1142,31 +1143,61 @@ body.tp-toolbar-enabled .tp-global-bar {
   color: var(--text-muted);
   -webkit-app-region: drag;
 }
-body.tp-toolbar-enabled.is-hidden-frameless .titlebar {
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: 44px;
+  height: 43px;
   background: transparent;
   pointer-events: none;
-  z-index: 20;
+  -webkit-app-region: no-drag;
+  z-index: var(--layer-popover, 30);
 }
-body.tp-toolbar-enabled.is-hidden-frameless .titlebar-inner {
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar-inner {
   pointer-events: none;
+  -webkit-app-region: no-drag;
 }
 body.tp-toolbar-enabled.is-hidden-frameless .titlebar-text {
   display: none;
 }
-body.tp-toolbar-enabled.is-hidden-frameless .titlebar-button-container {
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar-button-container {
   pointer-events: auto;
-  height: 44px;
-  align-items: center;
+  -webkit-app-region: no-drag;
+  height: 100%;
+  align-items: stretch;
 }
-body.tp-toolbar-enabled.is-hidden-frameless .tp-global-left {
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.starter):not(.is-popout-modal) .titlebar-button {
+  height: 100%;
+  align-items: center;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+/* Carve out a no-drag zone beneath native window controls so Electron/Windows WM_NCHITTEST never turns them into a drag bar. */
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.mod-macos) .tp-global-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: max(var(--tp-window-right, 138px), var(--frame-right-space, 138px));
+  z-index: 17;
+  -webkit-app-region: no-drag;
+}
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen).mod-macos .tp-global-bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: max(var(--tp-window-left, 78px), var(--frame-left-space, 78px));
+  z-index: 17;
+  -webkit-app-region: no-drag;
+}
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen) .tp-global-left {
   padding-inline-start: calc(12px + var(--tp-window-left, 0px));
 }
-body.tp-toolbar-enabled.is-hidden-frameless .tp-global-right {
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen) .tp-global-right {
   padding-inline-end: calc(12px + var(--tp-window-right, 0px));
 }
 body.tp-toolbar-enabled .tp-topbar-pins {
@@ -1206,6 +1237,10 @@ body.tp-toolbar-enabled .tp-split-switcher > span:last-child {
   min-width: 0;
   gap: 8px;
   padding-inline: 12px;
+}
+:where(body.nf-active) .tp-global-left, :where(body.nf-active) .tp-global-right {
+  position: relative;
+  z-index: 16;
 }
 :where(body.nf-active) .tp-global-right { justify-content: flex-end; gap: 5px; }
 :where(body.nf-active) .tp-tab-slot { padding-inline: 4px; anchor-name: --nf-tabs; }
@@ -1261,6 +1296,15 @@ body.tp-toolbar-enabled .workspace-tab-header-container.tp-unified-tabs {
   align-items: center;
   background: transparent;
   --tab-width: var(--tp-tab-width, 240px);
+}
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-top-left-space .workspace-tab-header-container.tp-unified-tabs,
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen) .workspace-tabs.mod-top-right-space .workspace-tab-header-container.tp-unified-tabs {
+  padding-left: 0;
+  padding-right: 0;
+}
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.mod-macos) .workspace-tabs.mod-top-left-space .workspace-tab-header-container.tp-unified-tabs::before,
+body.tp-toolbar-enabled.is-hidden-frameless:not(.is-fullscreen):not(.mod-macos) .workspace-tabs.mod-top-right-space .workspace-tab-header-container.tp-unified-tabs::after {
+  display: none;
 }
 /* Top tab bar Option A · Flush bookmark underline:
  * content-hugging tab width (no dead 240px voids), zero floating bottom gap,
@@ -1893,4 +1937,15 @@ body.tp-toolbar-enabled.tp-paragraph-focus .tp-focus-leaf .tp-paragraph-host :is
 :where(body.nf-active) .markdown-source-view.is-live-preview .cm-content .image-embed .image-resize-corner {
   width: min(30px, 40%);
   height: min(30px, 45%);
+}
+
+@media print {
+  body:where(.nf-active) .markdown-rendered :is(h1, h2, h3, h4, h5, h6)::after,
+  body:where(.nf-active) .markdown-source-view.mod-cm6 .HyperMD-header::after {
+    content: none;
+    display: none;
+  }
+  body.tp-toolbar-enabled :is(.tp-global-bar, .tp-focus-hotzone, .tp-focus-toast, .tp-focus-wordcount) {
+    display: none;
+  }
 }
