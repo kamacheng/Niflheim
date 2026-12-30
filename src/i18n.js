@@ -130,6 +130,11 @@ const NiflheimI18n = (() => {
     // Field labels, descriptions & units
     '阅读列宽': 'Readable line width',
     '需开启原生“缩减栏宽”': 'Requires Readable line length in Appearance settings.',
+    '状态栏列宽滑块': 'Status bar width slider',
+    '在底部状态栏快速拖动调整阅读列宽，点击数值恢复默认': 'Adjust readable line width from the status bar; click the number to reset.',
+    '阅读列宽 {width}px（点击输入数值，右键恢复默认 {def}px）': 'Readable line width {width}px (click to type, right-click to reset to {def}px)',
+    '阅读列宽 {width}px（默认 · 点击输入数值）': 'Readable line width {width}px (default · click to type)',
+    '输入阅读列宽（{min}–{max}px，留空恢复默认）': 'Enter line width ({min}–{max}px, leave blank for default)',
     '正文行高': 'Line height',
     '阅读与编辑视图同步生效': 'Applies to both reading and editing views.',
     '倍': '×',

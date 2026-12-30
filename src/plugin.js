@@ -586,8 +586,159 @@ module.exports = class PersonalUI extends Plugin {
     document.body.classList.toggle('tp-no-file-fade', this.settings.fileFade === 0);
     this.syncBodyLayoutFlags(document.body);
     this.applyThemeOverrides();
+    this.syncWidthSlider();
     this.focusMode?.syncOptions?.();
     this.recentDocuments?.syncOptions?.();
+  }
+
+  clearWidthSaveTimer() {
+    if (this.widthSaveTimer && typeof window !== 'undefined' && typeof window.clearTimeout === 'function') window.clearTimeout(this.widthSaveTimer);
+    this.widthSaveTimer = 0;
+  }
+
+  disposeWidthSlider() {
+    this.clearWidthSaveTimer();
+    this.widthStatusEl?.remove?.();
+    this.widthStatusEl = null;
+    this.widthSliderInput = null;
+    this.widthSliderValue = null;
+    this.widthSliderEditor = null;
+  }
+
+  scheduleWidthSave() {
+    this.clearWidthSaveTimer();
+    if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') {
+      void this.saveSettings().catch(() => {});
+      return;
+    }
+    this.widthSaveTimer = window.setTimeout(() => {
+      this.widthSaveTimer = 0;
+      if (!this.stopped) void this.saveSettings().catch(() => {});
+    }, 240);
+  }
+
+  setWidthFromSlider(value, persistNow = false, snapToStep = true) {
+    if (this.stopped) return;
+    const field = ThemeSettingsModel.fields.find(f => f.key === 'contentWidth');
+    const min = field?.min ?? 480, max = field?.max ?? 1800, step = field?.step ?? 20;
+    const rounded = value == null ? null : (snapToStep ? Math.round(value / step) * step : Math.round(value));
+    const next = rounded == null ? null : Math.min(max, Math.max(min, rounded));
+    this.settings.contentWidth = next;
+    this.applySettings();
+    this.settingsTab?.refreshers?.get('contentWidth')?.();
+    this.settingsTab?.refreshers?.get('rhythms')?.();
+    if (persistNow) {
+      this.clearWidthSaveTimer();
+      void this.saveSettings().catch(() => {});
+    } else {
+      this.scheduleWidthSave();
+    }
+  }
+
+  openWidthNumberEditor() {
+    if (this.stopped || !this.widthStatusEl || !this.widthSliderValue || this.widthSliderEditor) return;
+    const field = ThemeSettingsModel.fields.find(f => f.key === 'contentWidth');
+    const min = field?.min ?? 480, max = field?.max ?? 1800, def = field?.suggested ?? 900;
+    const doc = this.widthStatusEl.ownerDocument || document;
+    const editor = this.createNode('input', 'tp-width-editor', doc);
+    editor.type = 'text';
+    editor.inputMode = 'numeric';
+    editor.value = String(this.settings.contentWidth ?? def);
+    editor.setAttribute('aria-label', t('输入阅读列宽（{min}–{max}px，留空恢复默认）', { min, max }));
+    let done = false;
+    const finish = commit => {
+      if (done) return;
+      done = true;
+      const raw = String(editor.value ?? '').trim();
+      editor.remove();
+      if (this.widthSliderEditor === editor) this.widthSliderEditor = null;
+      if (this.widthSliderValue) this.widthSliderValue.hidden = false;
+      if (!commit || this.stopped) {
+        this.syncWidthSlider();
+        return;
+      }
+      if (!raw) {
+        this.setWidthFromSlider(null, true, false);
+        return;
+      }
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) this.setWidthFromSlider(parsed, true, false);
+      else this.syncWidthSlider();
+    };
+    editor.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        finish(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        finish(false);
+      }
+    });
+    editor.addEventListener('blur', () => finish(true));
+    this.widthSliderEditor = editor;
+    this.widthSliderValue.hidden = true;
+    this.widthStatusEl.append(editor);
+    editor.focus?.();
+    editor.select?.();
+  }
+
+  syncWidthSlider() {
+    if (this.stopped || typeof this.addStatusBarItem !== 'function') return;
+    if (this.settings.statusWidthSlider === false) {
+      this.disposeWidthSlider();
+      return;
+    }
+    const field = ThemeSettingsModel.fields.find(f => f.key === 'contentWidth');
+    const min = field?.min ?? 480, max = field?.max ?? 1800, step = field?.step ?? 20, def = field?.suggested ?? 900;
+    if (!this.widthStatusEl || this.widthStatusEl.isConnected === false) {
+      const host = this.addStatusBarItem();
+      if (!host) return;
+      host.classList.add('tp-width-slider');
+      const doc = host.ownerDocument || document;
+      const input = this.createNode('input', 'tp-width-range', doc);
+      input.type = 'range';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.setAttribute('aria-label', t('阅读列宽'));
+      const valueBtn = this.createNode('button', 'tp-width-value', doc);
+      valueBtn.type = 'button';
+      input.addEventListener('input', () => this.setWidthFromSlider(Number(input.value), false));
+      input.addEventListener('change', () => this.setWidthFromSlider(Number(input.value), true));
+      input.addEventListener('dblclick', () => this.setWidthFromSlider(null, true));
+      host.addEventListener('wheel', event => {
+        if (!event || !event.deltaY || this.widthSliderEditor) return;
+        event.preventDefault?.();
+        const base = this.settings.contentWidth ?? def;
+        this.setWidthFromSlider(base + (event.deltaY < 0 ? step : -step), false);
+      }, { passive: false });
+      valueBtn.addEventListener('click', () => this.openWidthNumberEditor());
+      valueBtn.addEventListener('contextmenu', event => {
+        event.preventDefault?.();
+        this.setWidthFromSlider(null, true);
+      });
+      host.append(input, valueBtn);
+      this.widthStatusEl = host;
+      this.widthSliderInput = input;
+      this.widthSliderValue = valueBtn;
+    }
+    const custom = this.settings.contentWidth != null;
+    const shown = custom ? this.settings.contentWidth : def;
+    const pct = Math.max(0, Math.min(100, ((shown - min) / (max - min)) * 100)).toFixed(2) + '%';
+    if (this.widthSliderInput) {
+      if (this.widthSliderInput.value !== String(shown)) this.widthSliderInput.value = String(shown);
+      this.widthSliderInput.style?.setProperty?.('--tp-width-pct', pct);
+    }
+    if (this.widthSliderValue) {
+      const text = String(shown);
+      if (this.widthSliderValue.textContent !== text) this.widthSliderValue.textContent = text;
+      this.widthSliderValue.classList.toggle('is-custom', custom);
+      this.widthSliderValue.setAttribute('aria-label', custom
+        ? t('阅读列宽 {width}px（点击输入数值，右键恢复默认 {def}px）', { width: shown, def })
+        : t('阅读列宽 {width}px（默认 · 点击输入数值）', { width: shown }));
+    }
   }
 
   button(parent, label, icon, action, text = '') {
@@ -1064,6 +1215,7 @@ module.exports = class PersonalUI extends Plugin {
     this.tabWidths = null;
     this.restoreTabs();
     this.bar?.remove(); this.bar = null; this.fallback = null; this.topbarPins = null; this.topbarPinKey = '';
+    this.disposeWidthSlider();
     document.body.classList.remove('tp-toolbar-enabled');
     document.body.classList.remove('tp-no-outline-fade', 'tp-no-file-fade');
     document.body.classList.remove('nf-book-size', 'nf-line-numbers');

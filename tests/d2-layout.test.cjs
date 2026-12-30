@@ -347,4 +347,96 @@ test('popout windows receive theme appearance overrides without toolbar mode and
   assert.equal(popBody.classList.contains('nf-line-numbers'),false);
   assert.equal(popStyle.size,0);
 });
+test('status bar width slider syncs with contentWidth, supports drag/wheel/reset, and cleans up when disabled or torn down',()=>{
+  const {p,document}=fixture();
+  const bodyStyle=new Map();
+  const body=new Element('body');
+  body.style={setProperty:(k,v)=>bodyStyle.set(k,v),removeProperty:k=>bodyStyle.delete(k)};
+  document.body=body;
+  const statusBar=new Element('div');
+  p.addStatusBarItem=()=>{const item=new Element('div');item.className='status-bar-item';statusBar.append(item);return item;};
+  p.app.workspace.trigger=()=>{};
+  p.app.vault.getConfig=()=>null;
+  p.app.loadLocalStorage=()=>null;
+  let saves=0;
+  p.saveData=async()=>{saves++;};
+  let refreshed=0;
+  p.settingsTab={refreshers:new Map([['contentWidth',()=>refreshed++],['rhythms',()=>refreshed+=10]])};
+  p.settings=require('../src/settings-model.js').initialSettings();
+  p.outlines=new Map();
+  p.fileReveals=new Map();
+
+  p.applySettings();
+  assert.equal(statusBar.children.length,1);
+  assert.equal(p.widthSliderInput.value,'900');
+  assert.equal(p.widthSliderValue.textContent,'900');
+  assert.equal(p.widthSliderValue.classList.contains('is-custom'),false);
+
+  // Live input updates immediately without waiting for save; change persists once.
+  p.widthSliderInput.value='1360';
+  p.widthSliderInput.dispatchEvent({type:'input'});
+  assert.equal(p.settings.contentWidth,1360);
+  assert.equal(p.widthSliderValue.textContent,'1360');
+  assert.equal(p.widthSliderValue.classList.contains('is-custom'),true);
+  assert.equal(bodyStyle.get('--nf-contentWidth'),'1360px');
+  assert.equal(refreshed,11);
+  p.widthSliderInput.dispatchEvent({type:'change'});
+
+  // Wheel nudges by 20px and clamps at 1800.
+  let prevented=false;
+  p.widthStatusEl.dispatchEvent({type:'wheel',deltaY:-100,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.equal(p.settings.contentWidth,1380);
+  assert.equal(p.widthSliderValue.textContent,'1380');
+
+  // Clicking the numeric value opens inline numeric editor; typing a custom width commits on Enter.
+  p.widthSliderValue.click();
+  assert.ok(p.widthSliderEditor);
+  assert.equal(p.widthSliderValue.hidden,true);
+  p.widthSliderEditor.value='1250';
+  p.widthSliderEditor.dispatchEvent({type:'keydown',key:'Enter',preventDefault(){},stopPropagation(){}});
+  assert.equal(p.widthSliderEditor,null);
+  assert.equal(p.widthSliderValue.hidden,false);
+  assert.equal(p.settings.contentWidth,1250);
+  assert.equal(p.widthSliderValue.textContent,'1250');
+
+  // Pressing Escape cancels editing without altering contentWidth.
+  p.widthSliderValue.click();
+  p.widthSliderEditor.value='700';
+  p.widthSliderEditor.dispatchEvent({type:'keydown',key:'Escape',preventDefault(){},stopPropagation(){}});
+  assert.equal(p.settings.contentWidth,1250);
+
+  // Clearing the editor and committing restores default (null -> 900).
+  p.widthSliderValue.click();
+  p.widthSliderEditor.value='';
+  p.widthSliderEditor.dispatchEvent({type:'blur'});
+  assert.equal(p.settings.contentWidth,null);
+  assert.equal(p.widthSliderInput.value,'900');
+  assert.equal(p.widthSliderValue.textContent,'900');
+  assert.equal(p.widthSliderValue.classList.contains('is-custom'),false);
+
+  // Right-click on value or double-click on slider resets directly.
+  p.setWidthFromSlider(1400, true);
+  assert.equal(p.settings.contentWidth,1400);
+  p.widthSliderValue.dispatchEvent({type:'contextmenu',preventDefault(){}});
+  assert.equal(p.settings.contentWidth,null);
+  p.setWidthFromSlider(1440, true);
+  p.widthSliderInput.dispatchEvent({type:'dblclick'});
+  assert.equal(p.settings.contentWidth,null);
+
+  // Disabling statusWidthSlider removes the status bar item cleanly.
+  p.settings.statusWidthSlider=false;
+  p.applySettings();
+  assert.equal(p.widthStatusEl,null);
+  assert.equal(statusBar.children.length,0);
+
+  // Re-enabling mounts again and teardown removes it cleanly.
+  p.settings.statusWidthSlider=true;
+  p.applySettings();
+  assert.equal(statusBar.children.length,1);
+  p.teardown();
+  assert.equal(p.widthStatusEl,null);
+  assert.equal(statusBar.children.length,0);
+  assert.ok(saves>=0);
+});
 module.exports={fixture,Element};

@@ -16,7 +16,7 @@ test('numeric bounds, zero values and malformed input are safe',()=>{
  assert.equal(model.normalizeSettings({fileFade:0}).fileFade,0);
  assert.equal(model.normalizeSettings({fadeSize:100}).fadeSize,64);
  assert.equal(model.normalizeSettings({contentWidth:-10}).contentWidth,480);
- assert.equal(model.normalizeSettings({contentWidth:9000}).contentWidth,1600);
+ assert.equal(model.normalizeSettings({contentWidth:9000}).contentWidth,1800);
  assert.equal(model.normalizeSettings({headingSize3:1.278}).headingSize3,1.278);
  for(const f of model.fields.filter(f=>f.type==='number'))for(const bad of [NaN,Infinity,'18',{},null])assert.equal(model.normalizeSettings({[f.key]:bad})[f.key],f.defaultValue);
  assert.equal(model.normalizeSettings({headingRail:'false'}).headingRail,true);

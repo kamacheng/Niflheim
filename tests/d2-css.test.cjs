@@ -41,7 +41,12 @@ test('Phase 1 polish removes click dotted ring, normalizes sup/sub, strengthens 
   assert.match(mdTokens,/--bold-weight:\s*700/);
   assert.match(rule('body.nf-active.theme-light .workspace-leaf-content[data-type="markdown"]'),/--bold-color:/);
   assert.match(rule('body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] :is(sup, sub)'),/line-height:\s*0/);
-  assert.match(rule(':where(body.nf-active) .status-bar'),/border:\s*0/);
+  const statusBar=rule(':where(body.nf-active) .status-bar');
+  assert.match(statusBar,/border:\s*0/);
+  assert.match(statusBar,/position:\s*fixed/);
+  assert.match(statusBar,/inset-inline-end:\s*0/);
+  assert.match(statusBar,/border-inline-start:\s*2px solid/);
+  assert.match(rule(':where(body.nf-active:not(.tp-focus-mode)) .workspace-split.mod-right-split'),/padding-bottom:\s*28px/);
   assert.match(rule(':where(body.nf-active) .mod-root .view-header'),/padding-inline:\s*10px/);
   assert.match(rule(':where(body.nf-active) .mod-root .view-header-nav-buttons'),/margin-inline-start:\s*-8px/);
 });
@@ -113,4 +118,8 @@ test('D2 vault can shrink and narrow viewport retains direct global controls',()
   const globalSides=rule(':where(body.nf-active) .tp-global-left, :where(body.nf-active) .tp-global-right');
   assert.match(globalSides,/z-index:\s*16/);
   assert.match(cleanCss,/@media\s+print\s*\{[\s\S]*:is\(h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6\)::after[\s\S]*display:\s*none[\s\S]*\.tp-global-bar[\s\S]*display:\s*none/);
+  assert.match(cleanCss,/\.status-bar-item\.tp-width-slider\s*\{[\s\S]*display:\s*inline-flex/);
+  assert.match(cleanCss,/\.nf-statusWidthSlider\s+\.status-bar-item\.tp-width-slider\s*\{[\s\S]*display:\s*none/);
+  assert.match(cleanCss,/--tp-width-pct/);
+  assert.match(cleanCss,/input\.tp-width-editor\s*\{/);
 });
