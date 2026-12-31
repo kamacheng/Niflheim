@@ -266,6 +266,7 @@ test('settings header renders plugin version and organizes 4 clean pages with wo
   assert.ok(q('[data-setting-key="focusDefaultTypewriter"]'));
   assert.ok(q('[data-setting-key="focusShowTitle"]'));
   assert.ok(q('[data-setting-key="focusWordCount"]'));
+  assert.ok(q('[data-setting-key="focusPaddingX"]'));
   assert.ok(q('[data-setting-key="focusDimOpacity"]'));
   assert.ok(q('[data-setting-key="topbarPins"]'));
   assert.ok(q('[data-setting-key="recentLimit"]'));

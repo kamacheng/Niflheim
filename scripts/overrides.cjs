@@ -42,6 +42,7 @@ function compileOverrides() {
   fieldRule('headingRail',[read+' '+headings+'::before',edit+' .HyperMD-header::before'],'display','none');
   fieldRule('headingRail',[edit+' .HyperMD-header'],'--tp-heading-rail-space','0px');
   fieldRule('headingLabel',[read+' '+headings+'::after',edit+' .HyperMD-header::after'],'display','none');
+  rules.push(active+'.nf-focusPaddingX { --nf-focus-padding-x: var(--nf-focusPaddingX); }');
   rules.push(active+'.nf-focusDimOpacity { --nf-focus-dim: var(--nf-focusDimOpacity); }');
 
   for (const {key,mode,cssVar,type} of fields) {

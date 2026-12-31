@@ -684,11 +684,11 @@ body .modal.tp-launcher-modal .tp-launcher-pin { flex: 0 0 34px; align-self: cen
   gap: 2px 24px;
 }
 .tp-settings-center .tp-settings-toggle-section > .setting-item-heading,
-.tp-settings-center .tp-settings-toggle-section > [data-setting-key="focusDimOpacity"] {
+.tp-settings-center .tp-settings-toggle-section > :is([data-setting-key="focusPaddingX"], [data-setting-key="focusDimOpacity"]) {
   grid-column: 1 / -1;
 }
 .tp-settings-center .tp-settings-toggle-grid .setting-item,
-.tp-settings-center .tp-settings-toggle-section > .setting-item:not(.setting-item-heading):not([data-setting-key="focusDimOpacity"]) {
+.tp-settings-center .tp-settings-toggle-section > .setting-item:not(.setting-item-heading):not([data-setting-key="focusPaddingX"]):not([data-setting-key="focusDimOpacity"]) {
   border-top: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 52%, transparent);
   padding: 0.52rem 0;

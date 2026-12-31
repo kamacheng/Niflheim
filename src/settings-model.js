@@ -101,6 +101,7 @@ const ThemeSettingsModel = (() => {
   boolean('focusDefaultTypewriter','focus','专注默认打字机居中','编辑光标保持靠近屏幕中央',false);
   boolean('focusShowTitle','focus','专注保留文档标题','进入正文专注时仍显示顶部内联标题',false);
   boolean('focusWordCount','focus','专注显示极简字数','右下角低干扰显示字数与阅读预计时间',false);
+  number('focusPaddingX','focus','专注左右留白','按正文宽度百分比留白，默认 8%',0,25,1,'%',8);
   number('focusDimOpacity','focus','非当前段落亮度','自动：浅色 0.44 / 深色 0.38',0.15,0.75,0.02,'',0.42);
   color('lightSurface','colors','浅色衬底','light','#eeeeec','--tp-quote-bg',{advanced:true});
   color('lightBorder','colors','浅色边线','light','#dfdfdc','--background-modifier-border',{advanced:true});
@@ -188,7 +189,7 @@ const ThemeSettingsModel = (() => {
           values.set(field.key+'-rgb', rgb.join(','));
         }
       } else {
-        const unit = ['px','em'].includes(field.unit) ? field.unit : '';
+        const unit = ['px','em','%'].includes(field.unit) ? field.unit : '';
         values.set(field.key, String(value)+unit);
       }
     }

@@ -99,6 +99,8 @@ test('Phase 2 prose elements, dark base theme and focus hotzone/typewriter rules
   assert.match(cleanCss,/\.tp-focus-hotzone\s*\{/);
   assert.match(cleanCss,/\.tp-focus-trigger\s*\{[^}]*height:\s*24px/);
   assert.match(cleanCss,/\.tp-focus-typewriter\s+\.tp-focus-leaf/);
+  assert.match(cleanCss,/\.tp-focus-mode\.tp-focus-mode\s+\.tp-focus-leaf[^}]*padding-inline:\s*max\(var\(--nf-pagePaddingX,\s*40px\),\s*var\(--nf-focus-padding-x,\s*8%\)\)/);
+  assert.match(cleanCss,/\.tp-focus-outline\s+\.tp-focus-leaf[^}]*calc\(var\(--nf-focus-padding-x,\s*8%\)\s*\*\s*0\.6\)/);
 });
 test('D2 vault can shrink and narrow viewport retains direct global controls',()=>{
   assert.match(rule('body.tp-toolbar-enabled .tp-vault-button'),/min-width:\s*0/);

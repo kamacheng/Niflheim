@@ -86,6 +86,9 @@ test('every adjustable typography and palette field has a matching static CSS se
   assert.equal(model.appearanceValues({lineHeight:1.6}).get('lineHeight'),'1.6');
   assert.equal(model.appearanceValues({headingSize3:1.6}).get('headingSize3'),'1.6em');
   assert.equal(model.appearanceValues({headingWeight2:600}).get('headingWeight2'),'600');
+  assert.equal(model.appearanceValues({focusPaddingX:12}).get('focusPaddingX'),'12%');
+  assert.equal(model.appearanceValues({focusPaddingX:0}).get('focusPaddingX'),'0%');
+  assert.ok(css.includes('.nf-focusPaddingX { --nf-focus-padding-x: var(--nf-focusPaddingX); }'));
   assert.equal(model.appearanceValues({lightHeading1:'#aaa; color:red'}).size,0);
 });
 test('effectiveValue ignores zero-width contentWidth probes and falls back to suggested width',()=>{

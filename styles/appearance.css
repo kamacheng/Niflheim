@@ -2019,6 +2019,12 @@ body.tp-toolbar-enabled.tp-focus-mode .mod-root .tp-focus-path {
   min-width: 0;
   min-height: 0;
 }
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .tp-focus-leaf .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view > .markdown-preview-view.markdown-rendered, .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller) {
+  padding-inline: max(var(--nf-pagePaddingX, 40px), var(--nf-focus-padding-x, 8%));
+}
+body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode.tp-focus-outline .tp-focus-leaf .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view > .markdown-preview-view.markdown-rendered, .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller) {
+  padding-inline: max(var(--nf-pagePaddingX, 40px), calc(var(--nf-focus-padding-x, 8%) * 0.6));
+}
 /* The original outline stays docked at the right; never cover the text. */
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-right-split .workspace-tabs:not(.tp-focus-outline-tabs),
 body.tp-toolbar-enabled.tp-focus-mode.tp-focus-mode .mod-right-split .workspace-leaf:not(.tp-focus-outline-leaf),

@@ -236,6 +236,8 @@ const NiflheimI18n = (() => {
     '进入正文专注时仍显示顶部内联标题': 'Keep the document inline title visible while in focus mode.',
     '专注显示极简字数': 'Show subtle word count in focus mode',
     '右下角低干扰显示字数与阅读预计时间': 'Show word count and estimated reading time quietly in the corner.',
+    '专注左右留白': 'Focus horizontal padding',
+    '按正文宽度百分比留白，默认 8%': 'Percentage of pane width on each side (default 8%).',
     '非当前段落亮度': 'Dimmed paragraph opacity',
     '自动：浅色 0.44 / 深色 0.38': 'Auto: 0.44 in light mode / 0.38 in dark mode.',
 
