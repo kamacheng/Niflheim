@@ -56,11 +56,13 @@ function focusLineNumbers(text, selections) {
   return matchFocusGroups(buildFocusGroups(lines.length, i => lines[i]), selections);
 }
 function countFocusWords(text) {
-  if (!text) return { count: 0, minutes: 0 };
-  const clean = text
+  if (!text) return { count: 0, cjk: 0, latin: 0, minutes: 0 };
+  const clean = String(text)
     .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/%%[\s\S]*?%%/g, ' ')
+    .replace(/^\s*(?:>\s*)*(?:`{3,}|~{3,})[^\r\n]*$/gm, ' ')
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/gm, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/!\[\[[^\]]*\]\]/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -69,10 +71,10 @@ function countFocusWords(text) {
     .replace(/https?:\/\/\S+/g, ' ')
     .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, ' ');
   const cjk = (clean.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
-  const latin = (clean.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+  const latin = (clean.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:[.'’-][A-Za-z0-9]+|,[0-9]+)*/g) || []).length;
   const count = cjk + latin;
   const minutes = count ? Math.max(1, Math.round(cjk / 350 + latin / 220)) : 0;
-  return { count, minutes };
+  return { count, cjk, latin, minutes };
 }
 /* Reversible, main-window-only view state. Never changes notes or settings. */
 function createFocusMode(plugin, options = {}) {

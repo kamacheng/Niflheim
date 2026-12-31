@@ -71,6 +71,7 @@ export default defineConfig([
         ToolbarModel: 'readonly',
         createFunctionLauncher: 'readonly',
         createFocusMode: 'readonly',
+        countFocusWords: 'readonly',
         RecentDocuments: 'readonly',
         createSharedProfile: 'readonly',
         WorkspaceHelpers: 'readonly',

@@ -12,6 +12,7 @@ function stripExport(code) {
 function loadPlugin(context) {
   const parts = [];
   if (!context.NiflheimI18n) parts.push(stripExport(fs.readFileSync(path.join(srcDir, 'i18n.js'), 'utf8')));
+  if (!context.countFocusWords) context.countFocusWords = require(path.join(srcDir, 'focus-mode.js')).countFocusWords;
   parts.push(
     stripExport(fs.readFileSync(path.join(srcDir, 'workspace-helpers.js'), 'utf8')),
     stripExport(fs.readFileSync(path.join(srcDir, 'sidebar-controller.js'), 'utf8')),

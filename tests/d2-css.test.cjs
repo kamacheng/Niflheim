@@ -122,4 +122,7 @@ test('D2 vault can shrink and narrow viewport retains direct global controls',()
   assert.match(cleanCss,/\.nf-statusWidthSlider\s+\.status-bar-item\.tp-width-slider\s*\{[\s\S]*display:\s*none/);
   assert.match(cleanCss,/--tp-width-pct/);
   assert.match(cleanCss,/input\.tp-width-editor\s*\{/);
+  assert.match(cleanCss,/body\.nf-active:not\(\.nf-statusWordCount\)\s+\.status-bar-item\.plugin-word-count\s*\{[\s\S]*display:\s*none/);
+  assert.match(cleanCss,/body\.nf-active\.nf-statusWordCount\s+\.status-bar-item\.tp-word-count\s*\{[\s\S]*display:\s*none/);
+  assert.match(cleanCss,/\.workspace-split:is\(\.mod-left-split,\s*\.mod-right-split\):not\(\.is-sidedock-collapsed\)\s*>\s*\.workspace-leaf-resize-handle::after\s*\{[\s\S]*width:\s*1px[\s\S]*linear-gradient/);
 });

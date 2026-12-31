@@ -307,8 +307,24 @@ test('countFocusWords excludes frontmatter, markdown embeds, URLs, comments and 
   // Counted CJK: 查看设计文档与核心规范和术语表裸链接不应计入段落中保留 = 27
   // Counted Latin: a, b, c, d = 4 -> total 31
   assert.equal(res.count, 31);
+  assert.equal(res.cjk, 27);
+  assert.equal(res.latin, 4);
   assert.equal(res.minutes, 1);
-  assert.deepEqual(fn(''), { count: 0, minutes: 0 });
+  assert.deepEqual(fn(''), { count: 0, cjk: 0, latin: 0, minutes: 0 });
+  // Code fences, table divider rows, and decimals/version numbers are handled cleanly.
+  const prd = [
+    '| 名称 | 版本 | 数量 |',
+    '| --- | :---: | ---: |',
+    '| 测试 | 1.0.7 | 10,000 |',
+    '```javascript',
+    'const x = 1;',
+    '```'
+  ].join('\n');
+  const prdRes = fn(prd);
+  // CJK: 名称版本数量测试 = 8; Latin: 1.0.7, 10,000, const, x, 1 = 5 (fence 'javascript' & table '---' excluded)
+  assert.equal(prdRes.cjk, 8);
+  assert.equal(prdRes.latin, 5);
+  assert.equal(prdRes.count, 13);
 });
 test('typewriter mode pauses auto-centering during non-empty text selection and resumes on collapsed cursor', () => {
   const f = fixture(), previous = { window: global.window, document: global.document, MutationObserver: global.MutationObserver };

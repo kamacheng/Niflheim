@@ -362,7 +362,7 @@ test('status bar width slider syncs with contentWidth, supports drag/wheel/reset
   p.saveData=async()=>{saves++;};
   let refreshed=0;
   p.settingsTab={refreshers:new Map([['contentWidth',()=>refreshed++],['rhythms',()=>refreshed+=10]])};
-  p.settings=require('../src/settings-model.js').initialSettings();
+  p.settings={...require('../src/settings-model.js').initialSettings(),statusWordCount:false};
   p.outlines=new Map();
   p.fileReveals=new Map();
 
@@ -438,5 +438,59 @@ test('status bar width slider syncs with contentWidth, supports drag/wheel/reset
   assert.equal(p.widthStatusEl,null);
   assert.equal(statusBar.children.length,0);
   assert.ok(saves>=0);
+});
+test('status bar Chinese word count replaces native counter, supports selection count, and cleans up on disable',()=>{
+  const {p,document}=fixture();
+  const body=new Element('body');
+  body.style={setProperty(){},removeProperty(){}};
+  document.body=body;
+  const statusBar=new Element('div');
+  const nativeWord=new Element('div');
+  nativeWord.className='status-bar-item plugin-word-count';
+  statusBar.append(nativeWord);
+  p.addStatusBarItem=()=>{const item=new Element('div');item.className='status-bar-item';statusBar.append(item);return item;};
+  let docText='---\ntitle: 忽略\n---\n中文正文测试 1.0.7 和 [说明](https://example.com)';
+  let selText='';
+  let viewType='markdown';
+  const mdView={
+    getViewType:()=>viewType,
+    getViewData:()=>docText,
+    editor:{getSelection:()=>selText}
+  };
+  p.app.workspace.getActiveFileView=()=>mdView;
+  p.app.workspace.trigger=()=>{};
+  p.app.vault.getConfig=()=>null;
+  p.app.loadLocalStorage=()=>null;
+  p.settings={...require('../src/settings-model.js').initialSettings(),statusWidthSlider:false,statusWordCount:true};
+  p.outlines=new Map();
+  p.fileReveals=new Map();
+
+  p.applySettings();
+  assert.ok(p.wordCountStatusEl);
+  // Placed right before native plugin-word-count so position stays consistent.
+  assert.equal(statusBar.children[0],p.wordCountStatusEl);
+  assert.equal(p.wordCountStatusEl.hidden,false);
+  // 中文正文测试(6) + 和(1) + 说明(2) = 9 CJK + 1.0.7(1) = 10
+  assert.equal(p.wordCountStatusEl.textContent,'10 字');
+  assert.match(p.wordCountStatusEl.getAttribute('aria-label'),/中文 9 · 英文／数字 1/);
+
+  // Selecting text switches to selection / total count without re-parsing full doc.
+  selText='正文测试 1.0.7';
+  p.updateStatusWordCount();
+  assert.equal(p.wordCountStatusEl.textContent,'5 / 10 字');
+  assert.equal(p.wordCountStatusEl.classList.contains('has-selection'),true);
+  assert.match(p.wordCountStatusEl.getAttribute('aria-label'),/已选中 5 字/);
+
+  // Non-markdown views hide the word count cleanly.
+  selText='';
+  viewType='canvas';
+  p.updateStatusWordCount();
+  assert.equal(p.wordCountStatusEl.hidden,true);
+
+  // Disabling statusWordCount removes the element and marks body class so native counter reappears.
+  p.settings.statusWordCount=false;
+  p.applySettings();
+  assert.equal(p.wordCountStatusEl,null);
+  assert.equal(body.classList.contains('nf-statusWordCount'),true);
 });
 module.exports={fixture,Element};

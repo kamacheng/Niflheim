@@ -45,6 +45,9 @@ module.exports = class PersonalUI extends Plugin {
       this.registerDomEvent(window, 'fullscreenchange', this.onResize);
       this.resizeRegistered = true;
     }
+    if (typeof this.registerDomEvent === 'function' && typeof document !== 'undefined') {
+      this.registerDomEvent(document, 'selectionchange', () => this.scheduleWordCount(100));
+    }
     const data = await this.loadData();
     this.settings = ThemeSettingsModel.initialSettings(data);
     this.presets = normalizePresets(data?.savedPresets);
@@ -78,6 +81,10 @@ module.exports = class PersonalUI extends Plugin {
       this.settingsTab?.syncColorSchemeFromBody?.();
       this.schedule();
     }));
+    this.registerEvent(this.app.workspace.on('editor-change', () => this.scheduleWordCount(240)));
+    this.registerEvent(this.app.workspace.on('quick-preview', () => this.scheduleWordCount(240)));
+    this.registerEvent(this.app.workspace.on('file-open', () => this.updateStatusWordCount()));
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.updateStatusWordCount()));
     this.registerEvent(this.app.workspace.on('window-open', (_, win) => {
       const doc = win?.document;
       if (!doc || doc === document || this.stopped) return;
@@ -586,9 +593,122 @@ module.exports = class PersonalUI extends Plugin {
     document.body.classList.toggle('tp-no-file-fade', this.settings.fileFade === 0);
     this.syncBodyLayoutFlags(document.body);
     this.applyThemeOverrides();
+    this.syncWordCount();
     this.syncWidthSlider();
     this.focusMode?.syncOptions?.();
     this.recentDocuments?.syncOptions?.();
+  }
+
+  clearWordCountTimer() {
+    if (this.wordCountTimer && typeof window !== 'undefined' && typeof window.clearTimeout === 'function') window.clearTimeout(this.wordCountTimer);
+    this.wordCountTimer = 0;
+  }
+
+  disposeWordCount() {
+    this.clearWordCountTimer();
+    this.wordCountStatusEl?.remove?.();
+    this.wordCountStatusEl = null;
+    this.wordCountCache = null;
+  }
+
+  scheduleWordCount(delay = 200) {
+    if (this.stopped || this.settings?.statusWordCount === false || !this.wordCountStatusEl) return;
+    this.clearWordCountTimer();
+    if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') {
+      this.updateStatusWordCount();
+      return;
+    }
+    this.wordCountTimer = window.setTimeout(() => {
+      this.wordCountTimer = 0;
+      if (!this.stopped) this.updateStatusWordCount();
+    }, delay);
+  }
+
+  getActiveMarkdownView() {
+    const ws = this.app?.workspace;
+    if (!ws) return null;
+    const direct = ws.getActiveFileView?.();
+    if (direct?.getViewType?.() === 'markdown') return direct;
+    const leaf = ws.getMostRecentLeaf?.(ws.rootSplit);
+    if (leaf?.view?.getViewType?.() === 'markdown' && leaf.isVisible?.() !== false) return leaf.view;
+    return null;
+  }
+
+  syncWordCount() {
+    if (this.stopped || typeof this.addStatusBarItem !== 'function') return;
+    if (this.settings.statusWordCount === false) {
+      this.disposeWordCount();
+      return;
+    }
+    if (!this.wordCountStatusEl || this.wordCountStatusEl.isConnected === false) {
+      const host = this.addStatusBarItem();
+      if (!host) return;
+      host.classList.add('tp-word-count');
+      const parent = host.parentElement;
+      const nativeWord = parent?.querySelector?.('.status-bar-item.plugin-word-count');
+      if (nativeWord && nativeWord.parentElement === parent && typeof parent.insertBefore === 'function') {
+        parent.insertBefore(host, nativeWord);
+      } else if (this.widthStatusEl && this.widthStatusEl.parentElement === parent && typeof parent.insertBefore === 'function') {
+        parent.insertBefore(host, this.widthStatusEl);
+      }
+      this.wordCountStatusEl = host;
+    }
+    this.updateStatusWordCount();
+  }
+
+  updateStatusWordCount() {
+    const el = this.wordCountStatusEl;
+    if (!el || this.stopped || this.settings?.statusWordCount === false) return;
+    const view = this.getActiveMarkdownView();
+    if (!view) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    const text = typeof view.getViewData === 'function'
+      ? (view.getViewData() || '')
+      : (typeof view.editor?.getValue === 'function' ? view.editor.getValue() : '');
+    let total;
+    if (this.wordCountCache && this.wordCountCache.text === text) {
+      total = this.wordCountCache.result;
+    } else {
+      total = typeof countFocusWords === 'function' ? countFocusWords(text) : { count: 0, cjk: 0, latin: 0, minutes: 0 };
+      this.wordCountCache = { text, result: total };
+    }
+    let selText = typeof view.editor?.getSelection === 'function' ? view.editor.getSelection() : '';
+    if (!selText) {
+      const doc = view.containerEl?.ownerDocument;
+      const domSel = doc?.getSelection?.();
+      if (domSel && !domSel.isCollapsed && view.containerEl?.contains?.(domSel.anchorNode)) {
+        selText = domSel.toString();
+      }
+    }
+    const fmt = n => (typeof n?.toLocaleString === 'function' ? n.toLocaleString() : String(n));
+    const selStats = selText && typeof countFocusWords === 'function' ? countFocusWords(selText) : null;
+    if (selStats && selStats.count > 0) {
+      const nextText = t('{sel} / {total} 字', { sel: fmt(selStats.count), total: fmt(total.count) });
+      if (el.textContent !== nextText) el.textContent = nextText;
+      el.classList.add('has-selection');
+      el.setAttribute('aria-label', t('已选中 {sel} 字（中文 {selCjk} · 英文／数字 {selLatin}）｜全文 {total} 字 · 约 {min} 分钟', {
+        sel: fmt(selStats.count),
+        selCjk: fmt(selStats.cjk),
+        selLatin: fmt(selStats.latin),
+        total: fmt(total.count),
+        min: total.minutes
+      }));
+    } else {
+      const nextText = t('{count} 字', { count: fmt(total.count) });
+      if (el.textContent !== nextText) el.textContent = nextText;
+      el.classList.remove('has-selection');
+      el.setAttribute('aria-label', total.count > 0
+        ? t('正文 {count} 字（中文 {cjk} · 英文／数字 {latin}）· 约 {min} 分钟', {
+          count: fmt(total.count),
+          cjk: fmt(total.cjk),
+          latin: fmt(total.latin),
+          min: total.minutes
+        })
+        : t('正文 0 字'));
+    }
   }
 
   clearWidthSaveTimer() {
@@ -1215,6 +1335,7 @@ module.exports = class PersonalUI extends Plugin {
     this.tabWidths = null;
     this.restoreTabs();
     this.bar?.remove(); this.bar = null; this.fallback = null; this.topbarPins = null; this.topbarPinKey = '';
+    this.disposeWordCount();
     this.disposeWidthSlider();
     document.body.classList.remove('tp-toolbar-enabled');
     document.body.classList.remove('tp-no-outline-fade', 'tp-no-file-fade');

@@ -903,6 +903,19 @@ body:where(.nf-active) .workspace-leaf-content[data-type="markdown"] .markdown-s
   font-variant-numeric: tabular-nums;
   flex: 0 0 auto;
 }
+body.nf-active:not(.nf-statusWordCount) .status-bar-item.plugin-word-count {
+  display: none;
+}
+body.nf-active.nf-statusWordCount .status-bar-item.tp-word-count {
+  display: none;
+}
+body.nf-active .status-bar-item.tp-word-count {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+body.nf-active .status-bar-item.tp-word-count.has-selection {
+  color: var(--text-muted);
+}
 body.nf-active .status-bar-item.tp-width-slider {
   position: relative;
   display: inline-flex;
@@ -1270,10 +1283,48 @@ body:where(.nf-active).theme-dark {
   opacity: 0.65;
 }
 
-/* Quiet pane boundaries. Keep native hit boxes, cursor and drag handlers. */
+/* Quiet pane boundaries: subtle centered whisper hairline at rest, full highlight on hover/drag. */
 :where(body.nf-active) .workspace-split:is(.mod-left-split, .mod-right-split) > .workspace-leaf-resize-handle {
   border-color: transparent;
   background-color: transparent;
+}
+:where(body.nf-active) .workspace-split:is(.mod-left-split, .mod-right-split):not(.is-sidedock-collapsed) > .workspace-leaf-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 18%,
+    color-mix(in srgb, var(--text-normal) 8.5%, transparent) 36%,
+    color-mix(in srgb, var(--text-normal) 8.5%, transparent) 64%,
+    transparent 82%,
+    transparent 100%
+  );
+  transition: opacity 160ms ease;
+}
+:where(body.nf-active.theme-dark) .workspace-split:is(.mod-left-split, .mod-right-split):not(.is-sidedock-collapsed) > .workspace-leaf-resize-handle::after {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 18%,
+    color-mix(in srgb, var(--text-normal) 9.5%, transparent) 36%,
+    color-mix(in srgb, var(--text-normal) 9.5%, transparent) 64%,
+    transparent 82%,
+    transparent 100%
+  );
+}
+:where(body.nf-active) .workspace-split.mod-left-split:not(.is-sidedock-collapsed) > .workspace-leaf-resize-handle::after {
+  inset-inline-end: 0;
+}
+:where(body.nf-active) .workspace-split.mod-right-split:not(.is-sidedock-collapsed) > .workspace-leaf-resize-handle::after {
+  inset-inline-start: 0;
+}
+:where(body.nf-active) .workspace-split:is(.mod-left-split, .mod-right-split) > .workspace-leaf-resize-handle:is(:hover, .is-active)::after {
+  opacity: 0;
 }
 :where(body.nf-active) .workspace-split:is(.mod-left-split, .mod-right-split) > .workspace-leaf-resize-handle:hover {
   border-color: var(--background-modifier-border-hover);

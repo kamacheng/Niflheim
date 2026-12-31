@@ -53,6 +53,7 @@ const ThemeSettingsModel = (() => {
   const color=(key,group,label,mode,suggested,cssVar,extra={})=>fields.push({key,group,label,description:'',type:'color',defaultValue:null,mode,suggested,cssVar,...extra});
   number('contentWidth','typography','阅读列宽','需开启原生“缩减栏宽”',480,1800,20,'px',900);
   boolean('statusWidthSlider','typography','状态栏列宽滑块','在底部状态栏快速拖动调整阅读列宽，点击数值恢复默认',true);
+  boolean('statusWordCount','typography','状态栏中文精简字数','在状态栏以中文友好规则显示精确字数（选中时显示选中／总字数），并自动隐藏原生字数',true);
   number('lineHeight','typography','正文行高','阅读与编辑视图同步生效',1.2,2.6,.05,'倍',1.6);
   number('paragraphSpacing','typography','阅读段落间距','仅作用于阅读视图',0,64,2,'px',18,{advanced:true});
   number('pagePaddingX','typography','页面左右留白','',8,100,2,'px',40);
